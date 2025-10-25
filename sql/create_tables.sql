@@ -85,7 +85,6 @@ CREATE TABLE items (
     INDEX idx_campus (campus),
     INDEX idx_title (title),
     INDEX idx_daily_rent (daily_rent),
-    INDEX idx_is_available (is_available),
     INDEX idx_created_at (created_at),
     FOREIGN KEY (owner_uid) REFERENCES users(uid) ON DELETE CASCADE,
     FOREIGN KEY (cid) REFERENCES categories(cid) ON DELETE RESTRICT
@@ -168,7 +167,6 @@ CREATE TABLE reviews (
     INDEX idx_reviewer_uid (reviewer_uid),
     INDEX idx_reviewee_uid (reviewee_uid),
     INDEX idx_rating (rating),
-    INDEX idx_review_type (review_type),
     INDEX idx_created_at (created_at),
     FOREIGN KEY (oid) REFERENCES orders(oid) ON DELETE CASCADE,
     FOREIGN KEY (reviewer_uid) REFERENCES users(uid) ON DELETE CASCADE,
@@ -240,8 +238,8 @@ INSERT INTO categories (cname, description) VALUES
 ('其他', '其他类型物品');
 
 -- 插入测试管理员账户
-INSERT INTO users (username, email, password_hash, role, campus, real_name) VALUES
-('admin', 'admin@buaa.edu.cn', 'admin_hash_placeholder', 'admin', '学院路校区', '系统管理员');
+INSERT INTO users (username, email, password_hash, role) VALUES
+('admin', '23373434@buaa.edu.cn', 'admin_hash_placeholder', 'admin');
 
 -- ==========================================
 -- 建表完成提示
