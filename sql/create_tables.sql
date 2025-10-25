@@ -26,19 +26,16 @@ CREATE TABLE users (
     email VARCHAR(100) NOT NULL UNIQUE COMMENT '邮箱',
     password_hash VARCHAR(255) NOT NULL COMMENT '密码哈希',
     phone VARCHAR(20) COMMENT '手机号',
+    coin DECIMAL(10,2) DEFAULT 0.00 NOT NULL COMMENT '平台币余额',
     role ENUM('student', 'admin') DEFAULT 'student' NOT NULL COMMENT '角色：学生/管理员',
-    campus VARCHAR(50) NOT NULL COMMENT '校区',
     credit_score INT DEFAULT 100 NOT NULL COMMENT '信用积分',
     avatar_url VARCHAR(500) COMMENT '头像链接',
-    real_name VARCHAR(50) COMMENT '真实姓名',
     student_id VARCHAR(20) COMMENT '学号',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     is_active BOOLEAN DEFAULT TRUE COMMENT '是否激活',
-    
+
     INDEX idx_username (username),
     INDEX idx_email (email),
-    INDEX idx_campus (campus),
     INDEX idx_credit_score (credit_score),
     INDEX idx_role (role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='用户表';
@@ -54,8 +51,7 @@ CREATE TABLE categories (
     icon_url VARCHAR(500) COMMENT '分类图标',
     sort_order INT DEFAULT 0 COMMENT '排序权重',
     is_active BOOLEAN DEFAULT TRUE COMMENT '是否启用',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    
+
     INDEX idx_cname (cname),
     INDEX idx_parent_id (parent_id),
     INDEX idx_sort_order (sort_order),
@@ -75,16 +71,15 @@ CREATE TABLE items (
     location VARCHAR(200) COMMENT '具体位置',
     daily_rent DECIMAL(10,2) NOT NULL COMMENT '日租金',
     deposit DECIMAL(10,2) NOT NULL COMMENT '押金',
-    condition_desc TEXT COMMENT '物品状况描述',
+    status ENUM('available', 'rented', 'under_maintenance', 'removed')
+           DEFAULT 'available' NOT NULL COMMENT '物品状态',
     image_urls JSON COMMENT '物品图片链接数组',
-    tags VARCHAR(500) COMMENT '标签（逗号分隔）',
-    is_available BOOLEAN DEFAULT TRUE COMMENT '是否可出租',
     view_count INT DEFAULT 0 COMMENT '浏览次数',
     rent_count INT DEFAULT 0 COMMENT '租借次数',
     avg_rating DECIMAL(3,2) DEFAULT 0.00 COMMENT '平均评分',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    
+
     INDEX idx_owner_uid (owner_uid),
     INDEX idx_cid (cid),
     INDEX idx_campus (campus),
@@ -107,7 +102,7 @@ CREATE TABLE orders (
     start_time DATETIME NOT NULL COMMENT '租赁开始时间',
     end_time DATETIME NOT NULL COMMENT '租赁结束时间',
     actual_return_time DATETIME COMMENT '实际归还时间',
-    status ENUM('pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'dispute') 
+    status ENUM('pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'dispute')
            DEFAULT 'pending' NOT NULL COMMENT '订单状态',
     daily_rent DECIMAL(10,2) NOT NULL COMMENT '日租金（订单时的价格）',
     deposit DECIMAL(10,2) NOT NULL COMMENT '押金',
@@ -117,7 +112,7 @@ CREATE TABLE orders (
     remark TEXT COMMENT '订单备注',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    
+
     INDEX idx_iid (iid),
     INDEX idx_renter_uid (renter_uid),
     INDEX idx_owner_uid (owner_uid),
@@ -146,7 +141,7 @@ CREATE TABLE credit_logs (
     before_score INT NOT NULL COMMENT '变动前积分',
     after_score INT NOT NULL COMMENT '变动后积分',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
-    
+
     INDEX idx_uid (uid),
     INDEX idx_type (type),
     INDEX idx_related_oid (related_oid),
@@ -166,10 +161,9 @@ CREATE TABLE reviews (
     reviewee_uid INT NOT NULL COMMENT '被评价者用户ID',
     rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5) COMMENT '评分（1-5星）',
     comment TEXT COMMENT '评论内容',
-    review_type ENUM('renter_to_owner', 'owner_to_renter') NOT NULL COMMENT '评价类型',
     is_anonymous BOOLEAN DEFAULT FALSE COMMENT '是否匿名评价',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '评价时间',
-    
+
     INDEX idx_oid (oid),
     INDEX idx_reviewer_uid (reviewer_uid),
     INDEX idx_reviewee_uid (reviewee_uid),
@@ -188,22 +182,19 @@ CREATE TABLE messages (
     mid INT PRIMARY KEY AUTO_INCREMENT COMMENT '消息ID',
     sender_uid INT NOT NULL COMMENT '发送者用户ID',
     receiver_uid INT NOT NULL COMMENT '接收者用户ID',
-    related_oid INT COMMENT '关联订单ID',
     content TEXT NOT NULL COMMENT '消息内容',
-    message_type ENUM('text', 'system', 'notification') DEFAULT 'text' COMMENT '消息类型',
+    message_type ENUM('text', 'notification') DEFAULT 'text' COMMENT '消息类型',
     is_read BOOLEAN DEFAULT FALSE COMMENT '是否已读',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '发送时间',
     read_at TIMESTAMP NULL COMMENT '阅读时间',
-    
+
     INDEX idx_sender_uid (sender_uid),
     INDEX idx_receiver_uid (receiver_uid),
-    INDEX idx_related_oid (related_oid),
     INDEX idx_is_read (is_read),
     INDEX idx_created_at (created_at),
     INDEX idx_conversation (sender_uid, receiver_uid, created_at),
     FOREIGN KEY (sender_uid) REFERENCES users(uid) ON DELETE CASCADE,
-    FOREIGN KEY (receiver_uid) REFERENCES users(uid) ON DELETE CASCADE,
-    FOREIGN KEY (related_oid) REFERENCES orders(oid) ON DELETE SET NULL
+    FOREIGN KEY (receiver_uid) REFERENCES users(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='消息表';
 
 -- ==========================================
@@ -221,9 +212,8 @@ CREATE TABLE arbitrations (
     penalty_amount DECIMAL(10,2) DEFAULT 0.00 COMMENT '罚款金额',
     status ENUM('pending', 'processing', 'resolved', 'closed') DEFAULT 'pending' COMMENT '仲裁状态',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '申请时间',
-    processed_at TIMESTAMP NULL COMMENT '处理时间',
     resolved_at TIMESTAMP NULL COMMENT '解决时间',
-    
+
     INDEX idx_oid (oid),
     INDEX idx_applicant_uid (applicant_uid),
     INDEX idx_respondent_uid (respondent_uid),
@@ -241,7 +231,7 @@ CREATE TABLE arbitrations (
 -- ==========================================
 
 -- 插入默认分类
-INSERT INTO categories (cname, description) VALUES 
+INSERT INTO categories (cname, description) VALUES
 ('数码产品', '手机、电脑、相机、平板等数码设备'),
 ('生活电器', '小家电、厨房用品等'),
 ('运动器材', '健身器材、球类、户外用品等'),
@@ -250,7 +240,7 @@ INSERT INTO categories (cname, description) VALUES
 ('其他', '其他类型物品');
 
 -- 插入测试管理员账户
-INSERT INTO users (username, email, password_hash, role, campus, real_name) VALUES 
+INSERT INTO users (username, email, password_hash, role, campus, real_name) VALUES
 ('admin', 'admin@buaa.edu.cn', 'admin_hash_placeholder', 'admin', '学院路校区', '系统管理员');
 
 -- ==========================================
