@@ -1,0 +1,16 @@
+# BUAA-SmartShare 项目依赖
+# 数据库连接
+mysql-connector-python==9.4.0
+PyMySQL==1.1.2
+
+# Web框架
+Django==4.2.25
+
+# 数据库ORM和工具
+sqlparse==0.5.3
+
+# 异步支持
+asgiref==3.10.0
+
+# 类型检查
+typing_extensions==4.15.0
