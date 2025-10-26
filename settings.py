@@ -1,0 +1,1 @@
+smartshare_backend/settings.py

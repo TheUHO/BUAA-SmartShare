@@ -34,7 +34,10 @@ class RawSQLManager:
         """建立数据库连接"""
         try:
             if self.use_pymysql:
-                self.connection = pymysql.connect(**self.db_config)
+                self.connection = pymysql.connect(
+                    cursorclass=pymysql.cursors.DictCursor,
+                    **self.db_config
+                )
                 print("✅ PyMySQL 连接成功")
             else:
                 self.connection = mysql.connector.connect(**self.db_config)
@@ -76,7 +79,7 @@ class RawSQLManager:
                         result = cursor.fetchone()
                     return result
             else:
-                cursor = self.connection.cursor()
+                cursor = self.connection.cursor(dictionary=True)
                 cursor.execute(sql, params)
                 if fetch_all:
                     result = cursor.fetchall()
@@ -99,32 +102,39 @@ class RawSQLManager:
             params (tuple/list): SQL参数
             
         Returns:
-            影响的行数，失败返回-1
+            dict: 包含 rowcount 和 lastrowid 的字典，失败返回None
         """
         if not self.connection:
             if not self.connect():
-                return -1
+                return None
         
         try:
             if self.use_pymysql:
                 with self.connection.cursor() as cursor:
                     affected_rows = cursor.execute(sql, params)
                     self.connection.commit()
-                    return affected_rows
+                    return {
+                        'rowcount': affected_rows,
+                        'lastrowid': cursor.lastrowid
+                    }
             else:
-                cursor = self.connection.cursor()
+                cursor = self.connection.cursor(dictionary=True)
                 cursor.execute(sql, params)
                 affected_rows = cursor.rowcount
+                last_row_id = cursor.lastrowid
                 self.connection.commit()
                 cursor.close()
-                return affected_rows
+                return {
+                    'rowcount': affected_rows,
+                    'lastrowid': last_row_id
+                }
         except Exception as e:
             print(f"❌ 更新执行失败: {e}")
             print(f"SQL: {sql}")
             print(f"参数: {params}")
             if self.connection:
                 self.connection.rollback()
-            return -1
+            return None
     
     def execute_transaction(self, sql_list):
         """

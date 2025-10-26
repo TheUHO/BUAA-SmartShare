@@ -30,9 +30,27 @@ def execute_sql_file(file_path):
     
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
-            sql_content = f.read()
-        
-        # 分割SQL语句（简单分割，实际可能需要更复杂的解析）
+            raw = f.read()
+
+        # 简单预处理：移除以 -- 开头的注释行和空行，避免分割错误
+        lines = []
+        in_block_comment = False
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if stripped.startswith('/*'):
+                in_block_comment = True
+                continue
+            if in_block_comment:
+                if '*/' in stripped:
+                    in_block_comment = False
+                continue
+            if stripped.startswith('--') or not stripped:
+                continue
+            lines.append(line)
+
+        sql_content = '\n'.join(lines)
+
+        # 分割SQL语句（按分号），并过滤掉纯注释或空语句
         sql_statements = [stmt.strip() for stmt in sql_content.split(';') if stmt.strip()]
         
         success_count = 0
