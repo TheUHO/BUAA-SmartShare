@@ -57,13 +57,15 @@
 
 ### 1.2 数据流图
 
-（注：此处参照示例报告结构，数据流图 DFD 已在设计过程中绘制，此处为文字说明，图纸见附件。）
+* **总体数据流图：** 描述了“普通用户”和“管理员”两类外部实体，与“智享北航平台”核心系统之间的数据交互。
+![main](./img/datastream_main.png)
 
-* **总体数据流图：** 描述了“普通用户”和“管理员”两类外部实体，与“智享校园平台”核心系统之间的数据交互。
-* **物品租赁数据流图：** 详细描述了用户从“创建物品”、“搜索物品”到“创建订单”、“支付结算”和“评价”的数据闭环，涉及 `users`, `items`, `orders`, `reviews` 等数据表。
+* **物品租赁数据流图：** 详细描述了用户从“创建物品”、“搜索物品”到“创建订单”、“支付结算”和“评价”的数据闭环。
+![rental](./img/datastream_rental.png)
 * **纠纷仲裁数据流图：** 详细描述了订单进入 `dispute` 状态后，用户“申请仲裁”、管理员“处理仲裁”并最终影响 `credit_logs` 和 `orders` 结算的数据流。
+![arbitration](./img/datastream_arbitration.png)
 * **用户管理数据流图：** 描述了用户注册、登录、修改信息，以及管理员封禁/解封用户的数据流。
-
+![user_management](./img/datastream_user_management.png)
 ### 1.3 数据元素表
 
 #### 1.3.1 用户表 (users)
@@ -108,7 +110,6 @@
 | deposit | DECIMAL(10,2) | NOT NULL, 押金 |
 | status | ENUM(...) | NOT NULL, 物品状态 (available, rented, ...) |
 | image\_urls | JSON | 物品图片链接数组 |
-| avg\_rating | DECIMAL(3,2) | 平均评分 |
 
 #### 1.3.4 租赁订单表 (orders)
 
@@ -117,7 +118,6 @@
 | oid | INT | PK, 订单ID, AUTO\_INCREMENT |
 | iid | INT | FK, 关联 items(iid) |
 | renter\_uid | INT | FK, 关联 users(uid), 租客ID |
-| owner\_uid | INT | FK, 关联 users(uid), 物主ID |
 | start\_time | DATETIME | NOT NULL, 租赁开始时间 |
 | end\_time | DATETIME | NOT NULL, 租赁结束时间 |
 | actual\_return\_time | DATETIME | 实际归还时间 |
@@ -183,14 +183,14 @@
 
 ### 2.1 系统初步E-R图
 
-![ER Diagram](./er_initial.svg)
+![ER Diagram](./img/er_initial.svg)
 ### 2.2 系统基本E-R图
 
 #### 2.2.1 E-R图优化过程
 通过分析系统初步E-R图，我们围绕E-R 模型的“去冗余、弱耦合、强约束”做出了如下改进：
 1. 将 `campus` 属性从用户剥离，删除 `real_name`、`review_type`、`tags` 等可推导或不满足 1NF 的属性；将物品可用性由 `is_available` 升级为 `status ENUM`，并补齐 `users.coin` 等核心业务字段；消息与订单解耦，仅保留 `sender`、`receiver` 与类型`type`(text/notification)等属性，允许下单前沟通。优化后模型更紧凑、约束更清晰，如下图所示：
 
-![ER Diagram](./er.svg)
+![ER Diagram](./img/er.svg)
 
 
 
@@ -204,8 +204,8 @@
 
 1.  **用户`users`** (**uid**, username, email, password\_hash, phone, coin, role, credit\_score, avatar\_url, student\_id, created\_at, is\_active)
 2.  **分类`categories`** (**cid**, cname, description, *parent\_id*, icon\_url, sort\_order, is\_active)
-3.  **物品`items`** (**iid**, *owner\_uid*, *cid*, title, description, campus, location, daily\_rent, deposit, status, image\_urls, view\_count, rent\_count, avg\_rating, created\_at, updated\_at)
-4.  **租赁订单`orders`** (**oid**, *iid*, *renter\_uid*, *owner\_uid*, start\_time, end\_time, actual\_return\_time, status, daily\_rent, deposit, total\_rent, final\_total\_amount, penalty\_amount, remark, created\_at, updated\_at)
+3.  **物品`items`** (**iid**, *owner\_uid*, *cid*, title, description, campus, location, daily\_rent, deposit, status, image\_urls, view\_count, rent\_count, created\_at, updated\_at)
+4.  **租赁订单`orders`** (**oid**, *iid*, *renter\_uid*, start\_time, end\_time, actual\_return\_time, status, daily\_rent, deposit, total\_rent, final\_total\_amount, penalty\_amount, remark, created\_at, updated\_at)
 5.  **信用变动记录`credit_logs`** (**clid**, *uid*, type, amount, reason, *related\_oid*, *admin\_uid*, before\_score, after\_score, created\_at)
 6.  **评论与评分`reviews`** (**rid**, *oid*, *reviewer\_uid*, *reviewee\_uid*, rating, comment, is\_anonymous, created\_at)
 7.  **消息`messages`** (**mid**, *sender\_uid*, *receiver\_uid*, content, message\_type, is\_read, created\_at, read\_at)
@@ -231,7 +231,7 @@
 
 2.  **满足 2NF：** 关系模式中没有部分函数依赖。
     * 在本项目中，所有实体的主键（如 `users.uid`, `items.iid`, `orders.oid` 等）都是**单一属性**。
-    * 由于主键是单属性，所有非主属性都只能完全依赖于主键（候选键），不可能存在部分依赖于主键子集的情况。
+    * 由于主键是单属性，所有非主属性都只能完全依赖于主键（候选键），不可能存在部分依赖于主键的情况。
     * 因此，所有关系模式均满足 2NF。
 
 3.  **满足 3NF/BCNF 分析：** 关系模式中没有传递函数依赖（即非主属性不依赖于其他非主属性）。
@@ -253,6 +253,8 @@
 2.  **状态与类型的规范化：**
     * **`items` 表：** 将原有的 `is_available` (BOOLEAN) 字段 升级为 `status` (ENUM) 字段。`status` 包含 'available', 'rented', 'under_maintenance', 'removed' 等状态，能更精细地描述物品当前状态，而不是简单的“是否可用”，极大增强了业务逻辑的健壮性。
     * **`items` 表：** 移除了 `tags` (VARCHAR) 字段。原计划使用逗号分隔，但这违反了 1NF。在 E-R 设计中，标签应作为 M:N 关系（`tags` 表）实现，为简化实体模型，暂时移除该功能，而不是采用反范式设计。
+    * **`item` 表：** 移除了 `avg_rating` 字段。该字段可通过聚合 `reviews` 表中的评分动态计算得出，避免数据冗余和更新异常，符合范式要求。
+    * **`orders` 表：** 移除了 `owner_uid` 字段。物主信息可通过关联 `items` 表的 `owner_uid` 获取，避免冗余存储，确保数据一致性。
 
 3.  **核心业务属性的调整：**
     * **`users` 表：** 新增了 `coin` (DECIMAL) 字段。在系统初步E-R图中缺失了平台虚拟货币这一核心业务属性，最终版中予以添加，作为交易结算的基础。
@@ -284,7 +286,7 @@
     * `idx_owner_uid (owner_uid)`：优化查询“我发布的物品”。
     * `idx_cid (cid)` / `idx_campus (campus)` / `idx_title (title)`：优化核心的物品搜索和筛选功能。
 3.  **`orders` 表：**
-    * `idx_renter_uid (renter_uid)` / `idx_owner_uid (owner_uid)`：优化“我的订单”（租入/租出）列表查询。
+    * `idx_renter_uid (renter_uid)`：优化“我的订单”列表查询。
     * **核心索引：`idx_item_time (iid, start_time, end_time)`**
         * **设计目的：** 这是本系统**最重要的物理设计**。它是一个复合索引，用于**高效执行时间冲突检测**。当查询特定 `iid` 的物品在 `[start_time, end_time]` 区间内是否被占用时，该索引可以极大地加速查询，避免全表扫描，是保障系统高并发性能的核心。
 4.  **`credit_logs` 表：**

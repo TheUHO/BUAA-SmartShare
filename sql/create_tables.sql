@@ -76,7 +76,6 @@ CREATE TABLE items (
     image_urls JSON COMMENT '物品图片链接数组',
     view_count INT DEFAULT 0 COMMENT '浏览次数',
     rent_count INT DEFAULT 0 COMMENT '租借次数',
-    avg_rating DECIMAL(3,2) DEFAULT 0.00 COMMENT '平均评分',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
 
@@ -97,7 +96,6 @@ CREATE TABLE orders (
     oid INT PRIMARY KEY AUTO_INCREMENT COMMENT '订单ID',
     iid INT NOT NULL COMMENT '物品ID',
     renter_uid INT NOT NULL COMMENT '租客用户ID',
-    owner_uid INT NOT NULL COMMENT '物主用户ID',
     start_time DATETIME NOT NULL COMMENT '租赁开始时间',
     end_time DATETIME NOT NULL COMMENT '租赁结束时间',
     actual_return_time DATETIME COMMENT '实际归还时间',
@@ -114,7 +112,6 @@ CREATE TABLE orders (
 
     INDEX idx_iid (iid),
     INDEX idx_renter_uid (renter_uid),
-    INDEX idx_owner_uid (owner_uid),
     INDEX idx_start_time (start_time),
     INDEX idx_end_time (end_time),
     INDEX idx_status (status),
@@ -122,8 +119,7 @@ CREATE TABLE orders (
     -- 核心复合索引：防止时间冲突
     INDEX idx_item_time (iid, start_time, end_time),
     FOREIGN KEY (iid) REFERENCES items(iid) ON DELETE CASCADE,
-    FOREIGN KEY (renter_uid) REFERENCES users(uid) ON DELETE CASCADE,
-    FOREIGN KEY (owner_uid) REFERENCES users(uid) ON DELETE CASCADE
+    FOREIGN KEY (renter_uid) REFERENCES users(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='租赁订单表';
 
 -- ==========================================
