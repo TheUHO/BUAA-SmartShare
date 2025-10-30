@@ -73,7 +73,6 @@ graph TD
     D3 -->|13.订单完成通知| P5
     E -->|14.评价内容| P5
     P5 -->|15.写入评价数据| D4
-    D4 -->|16.更新物品平均评分| D2
 
     %% 样式优化
     classDef external fill:#e6f7ff,stroke:#1890ff,stroke-width:2px;
