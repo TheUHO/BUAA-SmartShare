@@ -104,7 +104,7 @@ graph TD
 
     %% 数据流
     D1 -->|1.订单异常触发| P1
-    P1 -->|2.更新订单状态（in_progress→dispute）| D1
+    P1 -->|2.更新订单状态（canceled/completed→dispute）| D1
 
     E1 -->|3.争议原因+证据| P2
     P2 -->|4.写入仲裁申请（pending状态）| D2
