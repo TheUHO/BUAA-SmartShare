@@ -1,0 +1,854 @@
+<template>
+  <div class="items-page">
+    <!-- 搜索和筛选区域 -->
+    <div class="search-filter-section">
+      <div class="search-box">
+        <el-input
+          v-model="searchParams.keyword"
+          placeholder="搜索物品名称、描述..."
+          class="search-input"
+          clearable
+          @keydown.enter="handleSearch"
+        >
+          <template #append>
+            <el-button @click="handleSearch" type="primary">
+              <el-icon><Search /></el-icon>
+            </el-button>
+          </template>
+        </el-input>
+      </div>
+      
+      <div class="filter-controls">
+        <!-- 分类筛选 -->
+        <el-select
+          v-model="searchParams.category"
+          placeholder="选择分类"
+          clearable
+          @change="handleSearch"
+          style="width: 150px"
+        >
+          <el-option
+            v-for="category in categories"
+            :key="category.cid"
+            :label="category.cname"
+            :value="category.cid"
+          />
+        </el-select>
+        
+        <!-- 价格区间 -->
+        <el-select
+          v-model="searchParams.priceRange"
+          placeholder="价格区间"
+          clearable
+          @change="handleSearch"
+          style="width: 150px"
+        >
+          <el-option label="0-10元/天" value="0-10" />
+          <el-option label="10-30元/天" value="10-30" />
+          <el-option label="30-50元/天" value="30-50" />
+          <el-option label="50元以上/天" value="50+" />
+        </el-select>
+        
+        <!-- 排序方式 -->
+        <el-select
+          v-model="searchParams.sort"
+          placeholder="排序方式"
+          @change="handleSearch"
+          style="width: 150px"
+        >
+          <el-option label="最新发布" value="created_at" />
+          <el-option label="价格从低到高" value="price_asc" />
+          <el-option label="价格从高到低" value="price_desc" />
+          <el-option label="热门程度" value="popularity" />
+          <el-option label="评分最高" value="rating" />
+        </el-select>
+        
+        <!-- 状态筛选 -->
+        <el-select
+          v-model="searchParams.status"
+          placeholder="物品状态"
+          clearable
+          @change="handleSearch"
+          style="width: 120px"
+        >
+          <el-option label="可租赁" value="available" />
+          <el-option label="已租出" value="rented" />
+        </el-select>
+      </div>
+    </div>
+
+    <!-- 结果统计和视图切换 -->
+    <div class="result-header">
+      <div class="result-info">
+        <span>共找到 <strong>{{ pagination.total }}</strong> 件物品</span>
+        <el-tag v-if="searchParams.keyword" type="info" closable @close="clearKeyword">
+          关键词: {{ searchParams.keyword }}
+        </el-tag>
+        <el-tag v-if="selectedCategory" type="success" closable @close="clearCategory">
+          分类: {{ selectedCategory.cname }}
+        </el-tag>
+      </div>
+      
+      <div class="view-controls">
+        <el-radio-group v-model="viewMode" @change="handleViewModeChange">
+          <el-radio-button value="grid">
+            <el-icon><Grid /></el-icon>
+          </el-radio-button>
+          <el-radio-button value="list">
+            <el-icon><List /></el-icon>
+          </el-radio-button>
+        </el-radio-group>
+      </div>
+    </div>
+
+    <!-- 物品列表 -->
+    <div v-loading="loading" class="items-container">
+      <!-- 网格视图 -->
+      <div v-if="viewMode === 'grid'" class="items-grid">
+        <div 
+          v-for="item in items" 
+          :key="item.iid"
+          class="item-card"
+          @click="goToItemDetail(item.iid)"
+        >
+          <div class="item-image">
+            <img :src="item.images?.[0] || '/placeholder-image.jpg'" :alt="item.iname" />
+            <div class="item-status" :class="item.status">
+              {{ item.status === 'available' ? '可租赁' : '已租出' }}
+            </div>
+            <div v-if="item.is_featured" class="featured-badge">推荐</div>
+          </div>
+          
+          <div class="item-info">
+            <h4 class="item-title">{{ item.iname }}</h4>
+            <p class="item-desc">{{ item.description }}</p>
+            
+            <div class="item-details">
+              <div class="item-price">
+                <span class="price">¥{{ item.rent_price }}</span>
+                <span class="unit">/天</span>
+              </div>
+              
+              <div class="item-meta">
+                <span class="rating" v-if="item.rating">
+                  <el-icon><Star /></el-icon>
+                  {{ item.rating.toFixed(1) }}
+                </span>
+                <span class="location">
+                  <el-icon><LocationInformation /></el-icon>
+                  {{ item.location || '校内' }}
+                </span>
+              </div>
+            </div>
+            
+            <div class="item-stats">
+              <span><el-icon><View /></el-icon> {{ item.view_count }}</span>
+              <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count }}</span>
+              <span class="owner">{{ item.owner_name }}</span>
+            </div>
+            
+            <div class="item-actions">
+              <el-button type="primary" size="small" @click.stop="rentItem(item)">
+                {{ item.status === 'available' ? '立即租赁' : '已租出' }}
+              </el-button>
+              <el-button type="default" size="small" @click.stop="collectItem(item)">
+                <el-icon><Star /></el-icon>
+                收藏
+              </el-button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 列表视图 -->
+      <div v-else class="items-list">
+        <div 
+          v-for="item in items" 
+          :key="item.iid"
+          class="item-row"
+          @click="goToItemDetail(item.iid)"
+        >
+          <div class="row-image">
+            <img :src="item.images?.[0] || '/placeholder-image.jpg'" :alt="item.iname" />
+          </div>
+          
+          <div class="row-content">
+            <div class="row-header">
+              <h4 class="item-title">{{ item.iname }}</h4>
+              <div class="item-status" :class="item.status">
+                {{ item.status === 'available' ? '可租赁' : '已租出' }}
+              </div>
+            </div>
+            
+            <p class="item-desc">{{ item.description }}</p>
+            
+            <div class="row-meta">
+              <span class="category">{{ getCategoryName(item.category_id) }}</span>
+              <span class="location">
+                <el-icon><LocationInformation /></el-icon>
+                {{ item.location || '校内' }}
+              </span>
+              <span class="owner">发布者: {{ item.owner_name }}</span>
+            </div>
+            
+            <div class="row-footer">
+              <div class="price-info">
+                <span class="price">¥{{ item.rent_price }}/天</span>
+                <span v-if="item.rating" class="rating">
+                  <el-icon><Star /></el-icon>
+                  {{ item.rating.toFixed(1) }}
+                </span>
+              </div>
+              
+              <div class="row-actions">
+                <el-button type="primary" size="small" @click.stop="rentItem(item)">
+                  立即租赁
+                </el-button>
+                <el-button type="default" size="small" @click.stop="collectItem(item)">
+                  收藏
+                </el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 空状态 -->
+      <div v-if="!loading && items.length === 0" class="empty-state">
+        <el-empty description="没有找到符合条件的物品">
+          <el-button type="primary" @click="clearFilters">清空筛选条件</el-button>
+        </el-empty>
+      </div>
+    </div>
+
+    <!-- 分页 -->
+    <div v-if="pagination.total > 0" class="pagination-wrapper">
+      <el-pagination
+        :current-page="pagination.current"
+        :page-size="pagination.pageSize"
+        :total="pagination.total"
+        :page-sizes="[12, 24, 48]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="handlePageChange"
+        @size-change="handlePageSizeChange"
+      />
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { 
+  Search, Grid, List, Star, LocationInformation, View, ShoppingCart
+} from '@element-plus/icons-vue'
+import { useAppStore } from '@/store/app'
+import { useUserStore } from '@/store/user'
+import { itemApi, categoryApi } from '@/api'
+
+const router = useRouter()
+const route = useRoute()
+const appStore = useAppStore()
+const userStore = useUserStore()
+
+// 响应式数据
+const loading = ref(false)
+const items = ref([])
+const categories = ref([])
+const viewMode = ref('grid')
+
+// 搜索参数
+const searchParams = ref({
+  keyword: '',
+  category: null,
+  priceRange: null,
+  sort: 'created_at',
+  status: null,
+  page: 1,
+  pageSize: 12
+})
+
+// 分页信息
+const pagination = ref({
+  current: 1,
+  pageSize: 12,
+  total: 0
+})
+
+// 计算属性
+const selectedCategory = computed(() => {
+  if (!searchParams.value.category) return null
+  return categories.value.find(cat => cat.cid === searchParams.value.category)
+})
+
+// 方法
+const getCategoryName = (categoryId) => {
+  const category = categories.value.find(cat => cat.cid === categoryId)
+  return category ? category.cname : '未知分类'
+}
+
+const handleSearch = async () => {
+  pagination.value.current = 1
+  await loadItems()
+}
+
+const handlePageChange = (page) => {
+  pagination.value.current = page
+  loadItems()
+}
+
+const handlePageSizeChange = (size) => {
+  pagination.value.pageSize = size
+  pagination.value.current = 1
+  loadItems()
+}
+
+const handleViewModeChange = () => {
+  // 可以保存用户偏好到本地存储
+  localStorage.setItem('itemsViewMode', viewMode.value)
+}
+
+const clearKeyword = () => {
+  searchParams.value.keyword = ''
+  handleSearch()
+}
+
+const clearCategory = () => {
+  searchParams.value.category = null
+  handleSearch()
+}
+
+const clearFilters = () => {
+  searchParams.value = {
+    keyword: '',
+    category: null,
+    priceRange: null,
+    sort: 'created_at',
+    status: null,
+    page: 1,
+    pageSize: 12
+  }
+  handleSearch()
+}
+
+const goToItemDetail = (itemId) => {
+  router.push(`/items/${itemId}`)
+}
+
+const rentItem = async (item) => {
+  if (!userStore.isLoggedIn) {
+    ElMessageBox.confirm('请先登录后再进行租赁操作', '提示', {
+      confirmButtonText: '去登录',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      router.push('/login')
+    }).catch(() => {})
+    return
+  }
+  
+  if (item.status !== 'available') {
+    ElMessage.warning('该物品暂不可租赁')
+    return
+  }
+  
+  // 跳转到物品详情页进行租赁
+  router.push(`/items/${item.iid}`)
+}
+
+const collectItem = async (item) => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  
+  try {
+    await itemApi.toggleCollect(item.iid)
+    ElMessage.success('收藏成功')
+  } catch (error) {
+    ElMessage.error('收藏失败: ' + error.message)
+  }
+}
+
+const loadItems = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.value.current,
+      page_size: pagination.value.pageSize,
+      keyword: searchParams.value.keyword || undefined,
+      category_id: searchParams.value.category || undefined,
+      sort: searchParams.value.sort,
+      status: searchParams.value.status || undefined
+    }
+    
+    // 处理价格区间
+    if (searchParams.value.priceRange) {
+      const [min, max] = searchParams.value.priceRange.split('-')
+      params.min_price = min
+      if (max !== '+') {
+        params.max_price = max
+      }
+    }
+    
+    const response = await itemApi.getItems(params)
+    items.value = response.items || []
+    pagination.value.total = response.total || 0
+    
+  } catch (error) {
+    console.error('加载物品列表失败:', error)
+    ElMessage.error('加载失败，请稍后重试')
+    
+    // 设置测试数据
+    items.value = Array.from({ length: 12 }, (_, i) => ({
+      iid: i + 1,
+      iname: `测试物品 ${i + 1}`,
+      description: '这是一个测试物品的描述信息，用于展示物品的基本信息和特性',
+      rent_price: Math.floor(Math.random() * 50) + 10,
+      status: Math.random() > 0.3 ? 'available' : 'rented',
+      view_count: Math.floor(Math.random() * 100),
+      rent_count: Math.floor(Math.random() * 20),
+      rating: (Math.random() * 2 + 3).toFixed(1),
+      location: '学院路校区',
+      owner_name: `用户${i + 1}`,
+      category_id: Math.floor(Math.random() * 6) + 1,
+      images: [],
+      is_featured: Math.random() > 0.8
+    }))
+    pagination.value.total = 48
+    
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadCategories = async () => {
+  try {
+    const response = await categoryApi.getCategories()
+    categories.value = response.categories || []
+  } catch (error) {
+    console.error('加载分类失败:', error)
+    // 使用默认分类
+    categories.value = [
+      { cid: 1, cname: '数码产品' },
+      { cid: 2, cname: '生活电器' },
+      { cid: 3, cname: '运动器材' },
+      { cid: 4, cname: '学习用品' },
+      { cid: 5, cname: '交通工具' },
+      { cid: 6, cname: '其他' }
+    ]
+  }
+}
+
+// 监听路由参数变化
+watch(() => route.query, (newQuery) => {
+  if (newQuery.category) {
+    searchParams.value.category = parseInt(newQuery.category)
+  }
+  if (newQuery.keyword) {
+    searchParams.value.keyword = newQuery.keyword
+  }
+  if (newQuery.sort) {
+    searchParams.value.sort = newQuery.sort
+  }
+}, { immediate: true })
+
+onMounted(async () => {
+  // 恢复用户视图偏好
+  const savedViewMode = localStorage.getItem('itemsViewMode')
+  if (savedViewMode) {
+    viewMode.value = savedViewMode
+  }
+  
+  await loadCategories()
+  await loadItems()
+})
+</script>
+
+<style scoped>
+.items-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+/* 搜索筛选区域 */
+.search-filter-section {
+  background: white;
+  padding: 24px;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  margin-bottom: 24px;
+}
+
+.search-box {
+  margin-bottom: 16px;
+}
+
+.search-input {
+  max-width: 600px;
+}
+
+.filter-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* 结果头部 */
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 0 4px;
+}
+
+.result-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.view-controls {
+  display: flex;
+  align-items: center;
+}
+
+/* 物品容器 */
+.items-container {
+  min-height: 400px;
+}
+
+/* 网格视图 */
+.items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.item-card {
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 1px solid #f0f0f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.item-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.item-image {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  overflow: hidden;
+  background: #f5f7fa;
+}
+
+.item-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.item-card:hover .item-image img {
+  transform: scale(1.05);
+}
+
+.item-status {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.item-status.available {
+  background: #67c23a;
+  color: white;
+}
+
+.item-status.rented {
+  background: #f56c6c;
+  color: white;
+}
+
+.featured-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: linear-gradient(135deg, #ff9a56 0%, #ff6b95 100%);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.item-info {
+  padding: 16px;
+}
+
+.item-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #303133;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.item-desc {
+  font-size: 14px;
+  color: #909399;
+  margin-bottom: 12px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.4;
+}
+
+.item-details {
+  margin-bottom: 12px;
+}
+
+.item-price {
+  margin-bottom: 8px;
+}
+
+.item-price .price {
+  font-size: 18px;
+  color: #f56c6c;
+  font-weight: bold;
+}
+
+.item-price .unit {
+  font-size: 14px;
+  color: #909399;
+}
+
+.item-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.item-meta span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rating {
+  color: #f7ba2a;
+}
+
+.item-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.item-stats span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.owner {
+  font-weight: 500;
+  color: #606266;
+}
+
+.item-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.item-actions .el-button {
+  flex: 1;
+}
+
+/* 列表视图 */
+.items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.item-row {
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 1px solid #f0f0f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  display: flex;
+  gap: 20px;
+}
+
+.item-row:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.row-image {
+  width: 120px;
+  height: 90px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f5f7fa;
+  flex-shrink: 0;
+}
+
+.row-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.row-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.row-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+  color: #909399;
+}
+
+.row-meta span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.category {
+  background: #f0f2f5;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.row-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+}
+
+.price-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.price-info .price {
+  font-size: 18px;
+  color: #f56c6c;
+  font-weight: bold;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 空状态 */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+}
+
+/* 分页 */
+.pagination-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-top: 40px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .items-page {
+    padding: 16px;
+  }
+  
+  .search-filter-section {
+    padding: 16px;
+  }
+  
+  .filter-controls {
+    gap: 8px;
+  }
+  
+  .filter-controls .el-select {
+    width: 120px !important;
+  }
+  
+  .result-header {
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  
+  .items-grid {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 16px;
+  }
+  
+  .item-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .row-image {
+    width: 100%;
+    height: 160px;
+  }
+  
+  .row-header {
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  
+  .row-meta {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  
+  .row-footer {
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+}
+</style>

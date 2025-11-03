@@ -1,0 +1,39 @@
+{
+  "name": "smartshare-webui",
+  "version": "1.0.0",
+  "description": "智享北航 - 校园闲置资产共享租赁平台前端",
+  "author": "BUAA-SmartShare Team",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --mode serve-dev",
+    "build": "vite build --mode build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.6.7",
+    "element-plus": "^2.4.4",
+    "mitt": "^3.0.1",
+    "moment-mini": "^2.29.4",
+    "nprogress": "^0.2.0",
+    "pinia": "^2.1.7",
+    "pinia-plugin-persistedstate": "^3.2.1",
+    "vue": "^3.3.11",
+    "vue-i18n": "^9.8.0",
+    "vue-router": "^4.2.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^4.5.2",
+    "@vue/test-utils": "^2.4.3",
+    "@vueuse/core": "^10.7.0",
+    "eslint": "^8.56.0",
+    "eslint-plugin-vue": "^9.19.2",
+    "sass": "^1.69.7",
+    "unplugin-auto-import": "^0.17.2",
+    "unplugin-vue-components": "^0.26.0",
+    "vite": "^5.0.10",
+    "vitest": "^1.1.3"
+  }
+}

@@ -1,0 +1,127 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  {
+    path: '/',
+    name: 'Layout',
+    component: () => import('@/views/Layout/index.vue'),
+    redirect: '/home',
+    children: [
+      {
+        path: '/home',
+        name: 'Home',
+        component: () => import('@/views/Home/safe.vue'),
+        meta: {
+          title: '首页',
+          icon: 'House'
+        }
+      },
+      {
+        path: '/items',
+        name: 'Items',
+        component: () => import('@/views/Items/index.vue'),
+        meta: {
+          title: '物品列表',
+          icon: 'Goods'
+        }
+      },
+      {
+        path: '/items/:id',
+        name: 'ItemDetail',
+        component: () => import('@/views/Items/Detail.vue'),
+        meta: {
+          title: '物品详情',
+          hidden: true
+        }
+      },
+      {
+        path: '/orders',
+        name: 'Orders',
+        component: () => import('@/views/Orders/index.vue'),
+        meta: {
+          title: '我的订单',
+          icon: 'Document'
+        }
+      },
+      {
+        path: '/messages',
+        name: 'Messages',
+        component: () => import('@/views/Messages/index.vue'),
+        meta: {
+          title: '消息中心',
+          icon: 'ChatLineRound'
+        }
+      },
+      {
+        path: '/profile',
+        name: 'Profile',
+        component: () => import('@/views/Profile/clean.vue'),
+        meta: {
+          title: '个人中心',
+          icon: 'User'
+        }
+      },
+      {
+        path: '/publish',
+        name: 'Publish',
+        component: () => import('@/views/Publish/index.vue'),
+        meta: {
+          title: '发布物品',
+          icon: 'Plus'
+        }
+      }
+    ]
+  },
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/Login/index.vue'),
+    meta: {
+      title: '登录',
+      hidden: true
+    }
+  },
+  {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/Register/index.vue'),
+    meta: {
+      title: '注册',
+      hidden: true
+    }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/Error/404.vue'),
+    meta: {
+      title: '页面不存在',
+      hidden: true
+    }
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    } else {
+      return { top: 0 }
+    }
+  }
+})
+
+// 路由守卫
+router.beforeEach((to, from, next) => {
+  // 设置页面标题
+  if (to.meta.title) {
+    document.title = `${to.meta.title} - 智享北航`
+  }
+  
+  // 这里可以添加权限验证逻辑
+  next()
+})
+
+export default router
