@@ -128,15 +128,16 @@ def check_project_structure():
     print("=" * 50)
     
     required_files = [
-        'db_manager.py',
-        'settings.py', 
-        'urls.py',
+        'smartshare_backend/db_manager.py',
+        'smartshare_backend/settings.py', 
+        'smartshare_backend/urls.py',
         'setup_database.py'
     ]
     
     completed = 0
     for file_name in required_files:
         file_path = Path(file_name)
+        display_name = file_name.split('/')[-1]  # 只显示文件名
         if file_path.exists():
             try:
                 content = file_path.read_text(encoding='utf-8')
@@ -149,7 +150,7 @@ def check_project_structure():
         else:
             status = "❌"
         
-        print(f"{file_name:20} | {status}")
+        print(f"{display_name:20} | {status}")
     
     completion_rate = (completed / len(required_files) * 100) if required_files else 0
     print(f"\n📊 项目结构完成率: {completed}/{len(required_files)} ({completion_rate:.1f}%)")

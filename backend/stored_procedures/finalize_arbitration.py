@@ -299,7 +299,7 @@ def get_finalize_result_message(result_code):
 
 # 示例用法
 """
-from db_manager import db_manager
+from smartshare_backend.db_manager import db_manager
 from stored_procedures.finalize_arbitration import call_finalize_arbitration
 
 # 调用存储过程处理仲裁结果

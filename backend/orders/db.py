@@ -8,16 +8,15 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 
-def create_order(iid: int, renter_uid: int, owner_uid: int, start_time: datetime, 
-                end_time: datetime, daily_rent: float, deposit: float, 
-                total_rent: float, remark: str = None) -> Optional[int]:
+def create_order(iid: int, renter_uid: int, start_time: datetime, 
+                end_time: datetime, daily_rent: Decimal, deposit: Decimal, 
+                total_rent: Decimal, remark: str = None) -> Optional[int]:
     """
-    创建新订单
+    创建新订单（符合3NF，不冗余存储owner_uid）
     
     Args:
         iid: 物品ID
         renter_uid: 租客用户ID
-        owner_uid: 物主用户ID
         start_time: 租赁开始时间
         end_time: 租赁结束时间
         daily_rent: 日租金
@@ -30,13 +29,13 @@ def create_order(iid: int, renter_uid: int, owner_uid: int, start_time: datetime
     """
     try:
         sql = """
-        INSERT INTO orders (iid, renter_uid, owner_uid, start_time, end_time, 
+        INSERT INTO orders (iid, renter_uid, start_time, end_time, 
                            daily_rent, deposit, total_rent, remark)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """
         
         result = db_manager.execute_update(sql, (
-            iid, renter_uid, owner_uid, start_time, end_time,
+            iid, renter_uid, start_time, end_time,
             daily_rent, deposit, total_rent, remark
         ))
         
@@ -69,7 +68,7 @@ def get_order_by_id(oid: int) -> Optional[Dict[str, Any]]:
         FROM orders o
         LEFT JOIN items i ON o.iid = i.iid
         LEFT JOIN users r ON o.renter_uid = r.uid
-        LEFT JOIN users ow ON o.owner_uid = ow.uid
+        LEFT JOIN users ow ON i.owner_uid = ow.uid
         WHERE o.oid = %s
         """
         
@@ -94,7 +93,7 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         offset: 偏移量
         filters: 过滤条件字典，支持：
             - renter_uid: 租客ID
-            - owner_uid: 物主ID
+            - owner_uid: 物主ID（通过items表获取）
             - iid: 物品ID
             - status: 订单状态
             - start_date: 开始日期（筛选时间范围）
@@ -114,7 +113,7 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
                 params.append(filters['renter_uid'])
             
             if filters.get('owner_uid'):
-                where_conditions.append("o.owner_uid = %s")
+                where_conditions.append("i.owner_uid = %s")
                 params.append(filters['owner_uid'])
             
             if filters.get('iid'):
@@ -139,13 +138,13 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         
         sql = f"""
         SELECT o.*, 
-               i.title as item_title, i.campus as item_campus,
+               i.title as item_title, i.campus as item_campus, i.owner_uid as owner_uid,
                r.username as renter_name,
                ow.username as owner_name
         FROM orders o
         LEFT JOIN items i ON o.iid = i.iid
         LEFT JOIN users r ON o.renter_uid = r.uid
-        LEFT JOIN users ow ON o.owner_uid = ow.uid
+        LEFT JOIN users ow ON i.owner_uid = ow.uid
         {where_clause}
         ORDER BY o.created_at DESC
         LIMIT %s OFFSET %s
@@ -256,7 +255,8 @@ def get_orders_by_user(uid: int, role: str = 'renter', limit: int = 20, offset: 
     Returns:
         订单列表
     """
-    filter_field = 'renter_uid' if role == 'renter' else 'owner_uid'
+    # 通过items表获取owner_uid
+    filter_field = 'renter_uid' if role == 'renter' else 'i.owner_uid'
     return list_orders(limit=limit, offset=offset, filters={filter_field: uid})
 
 

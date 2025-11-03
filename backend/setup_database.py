@@ -14,7 +14,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'smartshare_backend.settings')
 import django
 django.setup()
 
-from db_manager import db_manager
+from smartshare_backend.db_manager import db_manager
 from stored_procedures.check_and_create_rental_order import call_check_and_create_rental_order
 from stored_procedures.finalize_arbitration import call_finalize_arbitration, call_adjust_user_credit
 from triggers.update_credit_score import (

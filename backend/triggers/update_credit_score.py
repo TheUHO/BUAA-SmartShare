@@ -336,7 +336,7 @@ def recalculate_all_credit_scores(db_manager):
 
 # 示例用法
 """
-from db_manager import db_manager
+from smartshare_backend.db_manager import db_manager
 from triggers.update_credit_score import (
     create_credit_score_triggers, 
     check_credit_score_triggers,

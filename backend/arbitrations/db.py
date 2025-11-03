@@ -2,7 +2,7 @@
 Arbitrations 应用的数据库操作模块
 """
 
-from db_manager import db_manager
+from smartshare_backend.db_manager import db_manager
 
 
 def create_arbitration(order_id, complainant_uid, respondent_uid, complaint_reason, description=None):

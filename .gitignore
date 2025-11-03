@@ -26,3 +26,4 @@ htmlcov/
 coverage.xml
 *.db
 node_modules/
+webui-example/*

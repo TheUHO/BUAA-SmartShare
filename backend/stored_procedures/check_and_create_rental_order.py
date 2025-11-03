@@ -280,7 +280,7 @@ def get_result_message(result_code):
 
 # 示例用法
 """
-from db_manager import db_manager
+from smartshare_backend.db_manager import db_manager
 from stored_procedures.check_and_create_rental_order import call_check_and_create_rental_order
 
 # 调用存储过程创建订单
