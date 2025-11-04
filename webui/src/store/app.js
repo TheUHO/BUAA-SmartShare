@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { categoryApi } from '../api'
 
 export const useAppStore = defineStore('app', {
   state: () => ({
@@ -39,15 +40,34 @@ export const useAppStore = defineStore('app', {
 
     // 获取分类列表
     async fetchCategories() {
+      console.log('从API获取分类列表...')
+      this.loading = true
+      
       try {
-        const response = await fetch('/api/categories/')
-        const data = await response.json()
+        const response = await categoryApi.getCategories()
+        console.log('API响应:', response)
         
-        if (data.status === 'success') {
-          this.setCategories(data.data)
+        if (response && response.data) {
+          this.setCategories(response.data)
+          console.log('分类列表加载成功:', response.data)
+        } else {
+          throw new Error('API响应格式错误')
         }
       } catch (error) {
         console.error('获取分类失败:', error)
+        // 使用备用数据
+        const fallbackCategories = [
+          { id: 1, name: '数码产品', description: '电脑、手机、相机等数码设备' },
+          { id: 2, name: '生活电器', description: '厨房电器、清洁设备等' },
+          { id: 3, name: '运动器材', description: '健身器材、户外用品等' },
+          { id: 4, name: '图书文具', description: '书籍、文具用品等' },
+          { id: 5, name: '服装配饰', description: '衣服、鞋帽、配饰等' },
+          { id: 6, name: '其他', description: '其他类别物品' }
+        ]
+        this.setCategories(fallbackCategories)
+        console.log('使用备用分类数据:', fallbackCategories)
+      } finally {
+        this.loading = false
       }
     },
 

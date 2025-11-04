@@ -130,7 +130,7 @@
               </div>
               
               <div class="item-meta">
-                <span class="rating" v-if="item.rating">
+                <span class="rating" v-if="item.rating && typeof item.rating === 'number'">
                   <el-icon><Star /></el-icon>
                   {{ item.rating.toFixed(1) }}
                 </span>

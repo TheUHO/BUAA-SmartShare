@@ -28,7 +28,7 @@ const routes = [
       {
         path: '/items/:id',
         name: 'ItemDetail',
-        component: () => import('@/views/Items/Detail.vue'),
+        component: () => import('@/views/ItemDetail/index.vue'),
         meta: {
           title: '物品详情',
           hidden: true
@@ -41,6 +41,15 @@ const routes = [
         meta: {
           title: '我的订单',
           icon: 'Document'
+        }
+      },
+      {
+        path: '/orders/:oid',
+        name: 'OrderDetail',
+        component: () => import('@/views/Orders/OrderDetail.vue'),
+        meta: {
+          title: '订单详情',
+          hidden: true
         }
       },
       {

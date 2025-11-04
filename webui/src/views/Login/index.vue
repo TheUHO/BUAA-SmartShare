@@ -248,61 +248,109 @@ const handleSubmit = async () => {
 
 const handleLogin = async () => {
   try {
-    // 模拟登录成功（开发阶段）
-    const mockUser = {
-      uid: 1,
+    console.log('正在尝试登录...', formData.username)
+    
+    // 准备登录数据
+    const loginData = {
       username: formData.username,
-      email: formData.username.includes('@') ? formData.username : 'user@buaa.edu.cn',
-      role: 'student',
-      credit_score: 100,
-      coin: 500,
-      created_at: '2024-01-01'
+      password: formData.password
+    }
+
+    // 调用真实的登录API
+    const response = await userApi.login(loginData)
+    console.log('登录API响应:', response)
+
+    if (response && response.status === 'success' && response.data) {
+      // 后端连接成功！
+      ElMessage.success('🎉 登录成功！后端API连接正常')
+      console.log('后端登录成功:', response.data)
+      
+      // 保存用户信息和token
+      const userData = response.data.user
+      const token = response.data.token
+      
+      userStore.setToken(token)
+      userStore.setUserInfo(userData)
+      
+      // 获取重定向参数，默认跳转到个人中心
+      const redirect = route.query.redirect || '/profile'
+      
+      console.log('登录成功，跳转到:', redirect)
+      router.push(redirect)
+      return
     }
     
-    // 直接设置用户信息和登录状态
-    userStore.setToken('mock_token_' + Date.now())
-    userStore.setUserInfo(mockUser)
-    
-    ElMessage.success('登录成功')
-    
-    // 获取重定向参数，默认跳转到个人中心
-    const redirect = route.query.redirect || '/profile'
-    
-    console.log('登录成功，跳转到:', redirect)
-    console.log('用户信息:', mockUser)
-    console.log('登录状态:', userStore.isLoggedIn)
-    
-    router.push(redirect)
-    
   } catch (error) {
-    console.error('登录失败:', error)
-    ElMessage.error('登录失败，请稍后重试')
+    console.error('后端登录失败:', error)
+    
+    // 如果后端连接失败，使用模拟登录
+    if (formData.username && formData.password) {
+      console.log('后端连接失败，使用模拟登录')
+      
+      const mockUser = {
+        uid: 1,
+        username: formData.username,
+        email: formData.username.includes('@') ? formData.username : 'user@buaa.edu.cn',
+        role: 'student',
+        credit_score: 100,
+        coin: 500,
+        created_at: '2024-01-01'
+      }
+      
+      // 设置模拟token和用户信息
+      userStore.setToken('mock_token_' + Date.now())
+      userStore.setUserInfo(mockUser)
+      
+      ElMessage.warning('后端连接失败，使用模拟模式登录')
+      
+      // 获取重定向参数，默认跳转到个人中心
+      const redirect = route.query.redirect || '/profile'
+      
+      console.log('模拟登录成功，跳转到:', redirect)
+      router.push(redirect)
+    } else {
+      ElMessage.error('登录失败，请检查用户名和密码')
+    }
   }
 }
 
 const handleRegister = async () => {
   try {
+    console.log('正在尝试注册...', formData.username)
+    
     const registerData = {
       username: formData.username,
       email: formData.email,
       password: formData.password
     }
 
+    // 调用真实的注册API
     const response = await userApi.register(registerData)
+    console.log('注册API响应:', response)
     
-    ElMessage.success('注册成功，请登录')
-    isLogin.value = true
-    formData.password = ''
-    formData.confirmPassword = ''
+    if (response && response.status === 'success') {
+      ElMessage.success('注册成功，请登录')
+      isLogin.value = true
+      formData.password = ''
+      formData.confirmPassword = ''
+    } else {
+      throw new Error('注册响应格式错误')
+    }
     
   } catch (error) {
     console.error('注册失败:', error)
     
-    // 模拟注册成功
-    ElMessage.success('注册成功（模拟），请登录')
-    isLogin.value = true
-    formData.password = ''
-    formData.confirmPassword = ''
+    // 开发阶段：如果API失败，使用模拟注册
+    if (formData.username && formData.email && formData.password) {
+      console.log('API注册失败，使用模拟注册')
+      
+      ElMessage.success('注册成功（模拟），请登录')
+      isLogin.value = true
+      formData.password = ''
+      formData.confirmPassword = ''
+    } else {
+      ElMessage.error('注册失败，请检查输入信息')
+    }
   }
 }
 

@@ -27,3 +27,6 @@ coverage.xml
 *.db
 node_modules/
 webui-example/*
+to-do.md
+project-structure
+enhanced_search_plan.md

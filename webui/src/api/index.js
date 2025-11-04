@@ -40,7 +40,7 @@ export const userApi = {
   // 用户登录
   login(data) {
     return request({
-      url: '/users/login/',
+      url: '/test/login/',  // 使用后端的测试登录API
       method: 'post',
       data
     })
@@ -151,53 +151,6 @@ export const categoryApi = {
   }
 }
 
-// 订单相关 API
-export const orderApi = {
-  // 获取订单列表
-  getOrders(params = {}) {
-    return request({
-      url: '/orders/',
-      method: 'get',
-      params
-    })
-  },
-
-  // 获取订单详情
-  getOrderById(oid) {
-    return request({
-      url: `/orders/${oid}/`,
-      method: 'get'
-    })
-  },
-
-  // 创建订单
-  createOrder(data) {
-    return request({
-      url: '/orders/',
-      method: 'post',
-      data
-    })
-  },
-
-  // 更新订单状态
-  updateOrderStatus(oid, data) {
-    return request({
-      url: `/orders/${oid}/status/`,
-      method: 'put',
-      data
-    })
-  },
-
-  // 获取用户订单
-  getUserOrders(uid, params = {}) {
-    return request({
-      url: `/orders/user/${uid}/`,
-      method: 'get',
-      params
-    })
-  }
-}
-
 // 消息相关 API
 export const messageApi = {
   // 获取消息列表
@@ -269,6 +222,95 @@ export const reviewApi = {
     return request({
       url: `/reviews/user/${uid}/statistics/`,
       method: 'get'
+    })
+  }
+}
+
+// 订单相关API
+export const orderApi = {
+  // 获取订单列表
+  getOrders(params = {}) {
+    return request({
+      url: '/orders/',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取订单详情
+  getOrderById(oid) {
+    return request({
+      url: `/orders/${oid}/`,
+      method: 'get'
+    })
+  },
+
+  // 创建订单
+  createOrder(data) {
+    return request({
+      url: '/orders/create/',
+      method: 'post',
+      data
+    })
+  },
+
+  // 获取用户订单
+  getUserOrders(uid, params = {}) {
+    return request({
+      url: `/orders/user/${uid}/`,
+      method: 'get',
+      params
+    })
+  },
+
+  // 确认订单
+  confirmOrder(oid) {
+    return request({
+      url: `/orders/${oid}/status/`,
+      method: 'post',
+      data: { action: 'confirm' }
+    })
+  },
+
+  // 开始租用
+  startRental(oid) {
+    return request({
+      url: `/orders/${oid}/status/`,
+      method: 'post',
+      data: { action: 'start' }
+    })
+  },
+
+  // 完成归还
+  completeReturn(oid, data = {}) {
+    return request({
+      url: `/orders/${oid}/status/`,
+      method: 'post',
+      data: { 
+        action: 'complete',
+        penalty_amount: data.penalty_amount || 0
+      }
+    })
+  },
+
+  // 取消订单
+  cancelOrder(oid, reason = '') {
+    return request({
+      url: `/orders/${oid}/status/`,
+      method: 'post',
+      data: { 
+        action: 'cancel',
+        reason 
+      }
+    })
+  },
+
+  // 更新订单状态 - 通用方法
+  updateOrderStatus(oid, data) {
+    return request({
+      url: `/orders/${oid}/status/`,
+      method: 'post',
+      data
     })
   }
 }

@@ -21,6 +21,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     # 测试API路由
     path('api/test/', include('api.urls')),
+    # 登录API
+    path('api/login/', include('api.urls')),
     # 核心业务模块 API 路由
     path('api/users/', include('users.urls')),
     path('api/items/', include('items.urls')),

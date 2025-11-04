@@ -51,15 +51,22 @@
           @click="goToItem(item.iid)"
         >
           <div class="item-image">
-            <img :src="item.images?.[0] || '/placeholder-image.jpg'" :alt="item.iname" />
+            <img :src="item.images?.[0] || '/src/assets/images/item-placeholder.jpg'" :alt="item.iname" />
+            <div class="item-status" v-if="item.status === 'available'">
+              <el-tag type="success" size="small">可租用</el-tag>
+            </div>
           </div>
           <div class="item-info">
             <h4>{{ item.iname }}</h4>
-            <p class="item-desc">{{ item.description }}</p>
+            <p class="item-category">{{ item.category_name }}</p>
+            <p class="item-location">
+              <el-icon><LocationFilled /></el-icon>
+              {{ item.location }}
+            </p>
             <div class="item-price">¥{{ item.rent_price }}/天</div>
             <div class="item-stats">
-              <span><el-icon><View /></el-icon> {{ item.view_count }}</span>
-              <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count }}</span>
+              <span><el-icon><View /></el-icon> {{ item.view_count || 0 }}</span>
+              <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count || 0 }}</span>
             </div>
           </div>
         </div>
@@ -82,15 +89,22 @@
           @click="goToItem(item.iid)"
         >
           <div class="item-image">
-            <img :src="item.images?.[0] || '/placeholder-image.jpg'" :alt="item.iname" />
+            <img :src="item.images?.[0] || '/src/assets/images/item-placeholder.jpg'" :alt="item.iname" />
+            <div class="item-status" v-if="item.status === 'available'">
+              <el-tag type="success" size="small">可租用</el-tag>
+            </div>
           </div>
           <div class="item-info">
             <h4>{{ item.iname }}</h4>
-            <p class="item-desc">{{ item.description }}</p>
+            <p class="item-category">{{ item.category_name }}</p>
+            <p class="item-location">
+              <el-icon><LocationFilled /></el-icon>
+              {{ item.location }}
+            </p>
             <div class="item-price">¥{{ item.rent_price }}/天</div>
             <div class="item-stats">
-              <span><el-icon><View /></el-icon> {{ item.view_count }}</span>
-              <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count }}</span>
+              <span><el-icon><View /></el-icon> {{ item.view_count || 0 }}</span>
+              <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count || 0 }}</span>
             </div>
           </div>
         </div>
@@ -124,8 +138,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { 
-  ArrowRight, View, ShoppingCart, Star, Setting
+import { ElMessage } from 'element-plus'
+import {
+  ArrowRight, Monitor, Camera, Bicycle, Document, House, Grid, View, ShoppingCart, LocationFilled,
+  Setting, Star
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/store/app'
 import { itemApi, categoryApi } from '@/api'
@@ -201,23 +217,51 @@ const goToItem = (itemId) => {
 
 const loadData = async () => {
   try {
-    // 暂时跳过API调用，使用模拟数据
-    console.log('首页使用模拟数据，跳过API调用')
+    // 加载真实的分类数据
+    await appStore.loadCategories()
+    console.log('分类数据加载完成')
     
-    // 模拟最新物品数据
+    // 🆕 调用真实的物品列表API
+    console.log('正在加载物品列表...')
+    const response = await itemApi.getItems({ limit: 8 })
+    console.log('物品列表API响应:', response)
+    
+    if (response && response.data && response.data.length > 0) {
+      // 处理真实API数据
+      const items = response.data.map(item => ({
+        iid: item.iid,
+        iname: item.title, // API返回title字段
+        rent_price: parseFloat(item.daily_rent), // API返回daily_rent字段
+        images: item.image_urls || ['/src/assets/images/item-placeholder.jpg'],
+        category_name: item.category_name,
+        location: item.location || item.campus,
+        status: item.status,
+        view_count: item.view_count || 0
+      }))
+      
+      latestItems.value = items
+      popularItems.value = [...items] // 暂时使用相同数据
+      
+      console.log('✅ 首页物品列表加载成功（真实API数据）:', items.length, '个物品')
+      ElMessage.success(`✅ 首页加载成功，显示 ${items.length} 个真实物品`)
+      
+    } else {
+      throw new Error('API返回数据为空')
+    }
+    
+  } catch (error) {
+    console.log('❌ 加载首页数据失败，使用模拟数据:', error)
+    
+    // 如果API失败，使用备用模拟数据
     latestItems.value = [
-      { iid: 1, iname: 'MacBook Pro 16寸', rent_price: 100, images: ['/placeholder.jpg'] },
-      { iid: 2, iname: '索尼相机A7III', rent_price: 150, images: ['/placeholder.jpg'] },
-      { iid: 3, iname: 'iPad Pro', rent_price: 80, images: ['/placeholder.jpg'] },
-      { iid: 4, iname: '戴森吹风机', rent_price: 30, images: ['/placeholder.jpg'] }
+      { iid: 1, iname: 'MacBook Pro 16寸', rent_price: 100, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
+      { iid: 2, iname: '索尼相机A7III', rent_price: 150, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
+      { iid: 3, iname: 'iPad Pro', rent_price: 80, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
+      { iid: 4, iname: '戴森吹风机', rent_price: 30, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '生活电器', location: '北京航空航天大学', status: 'available' }
     ]
-    
-    // 模拟热门物品数据
     popularItems.value = [...latestItems.value]
     
-    console.log('首页数据加载完成（模拟数据）')
-  } catch (error) {
-    console.log('加载首页数据失败:', error)
+    ElMessage.warning('⚠️ 使用模拟数据（API连接失败）')
   }
 }
 
@@ -399,6 +443,7 @@ onMounted(() => {
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 

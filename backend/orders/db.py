@@ -34,15 +34,12 @@ def create_order(iid: int, renter_uid: int, start_time: datetime,
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """
         
-        result = db_manager.execute_update(sql, (
+        result = db_manager.execute_insert(sql, (
             iid, renter_uid, start_time, end_time,
             daily_rent, deposit, total_rent, remark
         ))
         
-        if result and result.get('rowcount', 0) > 0:
-            return result.get('lastrowid')
-        
-        return None
+        return result
         
     except Exception as e:
         print(f"创建订单失败: {e}")
@@ -194,7 +191,7 @@ def update_order(oid: int, updates: Dict[str, Any]) -> bool:
         params.append(oid)
         
         result = db_manager.execute_update(sql, params)
-        return result and result.get('rowcount', 0) > 0
+        return result and result > 0
         
     except Exception as e:
         print(f"更新订单失败: {e}")
