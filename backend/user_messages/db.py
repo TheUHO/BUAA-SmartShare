@@ -2,7 +2,7 @@
 User_Messages 应用的原生SQL数据库操作模块
 """
 
-from smartshare_backend.db_manager import db_manager
+from smartshare_backend.db_manager import get_db_manager
 from typing import List, Dict, Optional, Any
 from datetime import datetime
 
@@ -33,6 +33,8 @@ def create_message(sender_uid: int, receiver_uid: int, content: str,
         VALUES (%s, %s, %s, %s)
         """
         
+        db_manager = get_db_manager()
+        db_manager = get_db_manager()
         result = db_manager.execute_update(sql, (
             sender_uid, receiver_uid, content, message_type
         ))
@@ -68,6 +70,8 @@ def get_message_by_id(mid: int) -> Optional[Dict[str, Any]]:
         WHERE m.mid = %s
         """
         
+        db_manager = get_db_manager()
+        db_manager = get_db_manager()
         result = db_manager.execute_query(sql, (mid,))
         
         if result and len(result) > 0:
@@ -145,6 +149,7 @@ def list_messages(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = No
         """
         
         params.extend([limit, offset])
+        db_manager = get_db_manager()
         result = db_manager.execute_query(sql, params)
         
         return result
@@ -188,6 +193,7 @@ def get_user_messages(uid: int, role: str = 'all', limit: int = 20, offset: int 
             LIMIT %s OFFSET %s
             """
             
+            db_manager = get_db_manager()
             result = db_manager.execute_query(sql, (uid, uid, limit, offset))
             return result
         
@@ -215,7 +221,9 @@ def get_conversation(uid1: int, uid2: int, limit: int = 50, offset: int = 0) -> 
         sql = """
         SELECT m.*, 
                sender.username as sender_name,
-               receiver.username as receiver_name
+               sender.avatar_url as sender_avatar,
+               receiver.username as receiver_name,
+               receiver.avatar_url as receiver_avatar
         FROM messages m
         LEFT JOIN users sender ON m.sender_uid = sender.uid
         LEFT JOIN users receiver ON m.receiver_uid = receiver.uid
@@ -227,6 +235,7 @@ def get_conversation(uid1: int, uid2: int, limit: int = 50, offset: int = 0) -> 
         LIMIT %s OFFSET %s
         """
         
+        db_manager = get_db_manager()
         result = db_manager.execute_query(sql, (uid1, uid2, uid2, uid1, limit, offset))
         return result
         
@@ -252,6 +261,7 @@ def mark_message_as_read(mid: int) -> bool:
         WHERE mid = %s AND is_read = FALSE
         """
         
+        db_manager = get_db_manager()
         result = db_manager.execute_update(sql, (mid,))
         return result and result.get('rowcount', 0) > 0
         
@@ -278,6 +288,7 @@ def mark_conversation_as_read(receiver_uid: int, sender_uid: int) -> bool:
         WHERE receiver_uid = %s AND sender_uid = %s AND is_read = FALSE
         """
         
+        db_manager = get_db_manager()
         result = db_manager.execute_update(sql, (receiver_uid, sender_uid))
         return result is not None
         
@@ -298,6 +309,7 @@ def delete_message(mid: int) -> bool:
     """
     try:
         sql = "DELETE FROM messages WHERE mid = %s"
+        db_manager = get_db_manager()
         result = db_manager.execute_update(sql, (mid,))
         return result and result.get('rowcount', 0) > 0
         
@@ -335,6 +347,7 @@ def get_unread_count(uid: int, sender_uid: int = None) -> int:
             """
             params = (uid,)
         
+        db_manager = get_db_manager()
         result = db_manager.execute_query(sql, params)
         
         if result and len(result) > 0:
@@ -364,7 +377,9 @@ def get_conversation_list(uid: int, limit: int = 20, offset: int = 0) -> List[Di
         SELECT 
             m.*,
             sender.username as sender_name,
+            sender.avatar_url as sender_avatar,
             receiver.username as receiver_name,
+            receiver.avatar_url as receiver_avatar,
             CASE 
                 WHEN m.sender_uid = %s THEN m.receiver_uid 
                 ELSE m.sender_uid 
@@ -373,6 +388,10 @@ def get_conversation_list(uid: int, limit: int = 20, offset: int = 0) -> List[Di
                 WHEN m.sender_uid = %s THEN receiver.username 
                 ELSE sender.username 
             END as conversation_partner_name,
+            CASE 
+                WHEN m.sender_uid = %s THEN receiver.avatar_url 
+                ELSE sender.avatar_url 
+            END as conversation_partner_avatar,
             (SELECT COUNT(*) 
              FROM messages m2 
              WHERE m2.receiver_uid = %s 
@@ -398,7 +417,8 @@ def get_conversation_list(uid: int, limit: int = 20, offset: int = 0) -> List[Di
         LIMIT %s OFFSET %s
         """
         
-        result = db_manager.execute_query(sql, (uid, uid, uid, uid, uid, uid, uid, limit, offset))
+        db_manager = get_db_manager()
+        result = db_manager.execute_query(sql, (uid, uid, uid, uid, uid, uid, uid, uid, limit, offset))
         return result
         
     except Exception as e:
@@ -450,6 +470,7 @@ def bulk_mark_as_read(receiver_uid: int, message_ids: List[int]) -> bool:
         """
         
         params = [receiver_uid] + message_ids
+        db_manager = get_db_manager()
         result = db_manager.execute_update(sql, params)
         return result is not None
         

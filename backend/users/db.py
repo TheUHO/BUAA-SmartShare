@@ -50,7 +50,8 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
     sql = f"UPDATE users SET {', '.join(sets)} WHERE uid = %s"
     db = get_db_manager()
     result = db.execute_update(sql, tuple(params))
-    return result and result.get('rowcount', 0) > 0
+    # execute_update 直接返回受影响的行数（整数）
+    return result > 0
 
 
 def delete_user(uid: int) -> bool:

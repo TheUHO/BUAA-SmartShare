@@ -1,8 +1,8 @@
 <template>
   <div class="publish-page">
     <div class="page-header">
-      <h1>发布物品</h1>
-      <p>分享您的闲置物品，赚取收益</p>
+      <h1>{{ isEditMode ? '编辑物品' : '发布物品' }}</h1>
+      <p>{{ isEditMode ? '修改您的物品信息' : '分享您的闲置物品，赚取收益' }}</p>
     </div>
 
     <el-form
@@ -196,7 +196,7 @@
       <div class="form-actions">
         <el-button @click="handleCancel">取消</el-button>
         <el-button type="primary" @click="handleSubmit" :loading="submitLoading">
-          发布物品
+          {{ isEditMode ? '保存修改' : '发布物品' }}
         </el-button>
       </div>
     </el-form>
@@ -204,8 +204,8 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Loading } from '@element-plus/icons-vue'
 import { itemApi } from '@/api'
@@ -213,14 +213,67 @@ import { uploadApi } from '@/api'
 import { useUserStore } from '@/store/user'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const formRef = ref()
 const submitLoading = ref(false)
 
+// 编辑模式
+const isEditMode = ref(false)
+const editItemId = ref(null)
+
 // 图片上传状态
 const imageUploading = ref(false)
 const imageUploadProgress = ref(0)
+
+// 加载物品数据（编辑模式）
+const loadItemData = async (iid) => {
+  try {
+    const response = await itemApi.getItemById(iid)
+    const item = response.data
+    
+    // 填充表单数据
+    formData.name = item.title || ''
+    formData.category = item.cid || null
+    formData.description = item.description || ''
+    formData.campus = item.campus || ''
+    formData.location = item.location || ''
+    formData.rentPrice = item.daily_rent || null
+    formData.deposit = item.deposit || null
+    // 使用默认值，因为数据库中没有这些字段
+    formData.minDays = 1
+    formData.maxDays = 30
+    formData.deliveryMethods = ['face_to_face']
+    formData.notes = ''
+    
+    // 处理图片
+    if (item.image_urls && item.image_urls.length > 0) {
+      formData.image = typeof item.image_urls === 'string' 
+        ? JSON.parse(item.image_urls)[0] 
+        : item.image_urls[0]
+    }
+    
+    // 编辑模式不需要重新同意条款
+    formData.agreeTerms = true
+    
+    ElMessage.success('物品信息加载成功')
+  } catch (error) {
+    console.error('加载物品信息失败:', error)
+    ElMessage.error('加载物品信息失败')
+    router.push('/profile?tab=items')
+  }
+}
+
+// 页面初始化
+onMounted(() => {
+  // 检查是否为编辑模式
+  if (route.query.edit) {
+    isEditMode.value = true
+    editItemId.value = parseInt(route.query.edit)
+    loadItemData(editItemId.value)
+  }
+})
 
 // 分类选项（需要与后端分类ID对应）
 const categories = ref([
@@ -358,12 +411,13 @@ const handleSubmit = async () => {
       return
     }
 
-    // 确认发布
+    // 确认操作
+    const actionText = isEditMode.value ? '保存修改' : '发布'
     await ElMessageBox.confirm(
-      '确认发布此物品吗？发布后其他用户将能看到此信息。',
-      '确认发布',
+      `确认${actionText}此物品吗？${isEditMode.value ? '修改后的信息将更新。' : '发布后其他用户将能看到此信息。'}`,
+      `确认${actionText}`,
       {
-        confirmButtonText: '确认发布',
+        confirmButtonText: `确认${actionText}`,
         cancelButtonText: '取消',
         type: 'info'
       }
@@ -373,8 +427,7 @@ const handleSubmit = async () => {
 
     // 将前端数据转换为后端期望的格式
     const submitData = {
-      owner_uid: userStore.userInfo.uid,
-      cid: formData.category, // 现在使用数字ID
+      cid: formData.category,
       title: formData.name,
       description: formData.description,
       campus: formData.campus,
@@ -384,17 +437,30 @@ const handleSubmit = async () => {
       image_urls: formData.image ? [formData.image] : []
     }
 
-    const response = await itemApi.createItem(submitData)
+    // 新建模式需要 owner_uid
+    if (!isEditMode.value) {
+      submitData.owner_uid = userStore.userInfo.uid
+    }
 
-    ElMessage.success('物品发布成功！')
+    let response
+    if (isEditMode.value) {
+      // 编辑模式：更新物品
+      response = await itemApi.updateItem(editItemId.value, submitData)
+      ElMessage.success('物品信息更新成功！')
+    } else {
+      // 新建模式：创建物品
+      response = await itemApi.createItem(submitData)
+      ElMessage.success('物品发布成功！')
+    }
+
     router.push('/profile?tab=items')
 
   } catch (error) {
     if (error === 'cancel') {
-      return // 用户取消发布
+      return // 用户取消操作
     }
-    console.error('发布失败:', error)
-    ElMessage.error(error.response?.data?.message || '发布失败，请重试')
+    console.error(`${isEditMode.value ? '更新' : '发布'}失败:`, error)
+    ElMessage.error(error.response?.data?.message || `${isEditMode.value ? '更新' : '发布'}失败，请重试`)
   } finally {
     submitLoading.value = false
   }
@@ -402,16 +468,17 @@ const handleSubmit = async () => {
 
 // 取消
 const handleCancel = () => {
+  const actionText = isEditMode.value ? '编辑' : '发布'
   ElMessageBox.confirm(
-    '确认取消发布吗？所有已填写的信息将丢失。',
-    '确认取消',
+    `确认取消${actionText}吗？所有已填写的信息将丢失。`,
+    `确认取消${actionText}`,
     {
       confirmButtonText: '确认',
-      cancelButtonText: '继续编辑',
+      cancelButtonText: `继续${actionText}`,
       type: 'warning'
     }
   ).then(() => {
-    router.back()
+    router.push('/profile?tab=items')
   }).catch(() => {
     // 用户选择继续编辑
   })

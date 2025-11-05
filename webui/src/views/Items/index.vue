@@ -156,14 +156,6 @@
               >
                 {{ item.status === 'available' ? '立即租赁' : '已租出' }}
               </el-button>
-              <el-button
-                type="default"
-                size="small"
-                @click.stop="contactOwner(item)"
-                style="margin-left:8px"
-              >
-                联系出租方
-              </el-button>
             </div>
           </div>
         </div>
@@ -218,11 +210,11 @@
                 >
                   {{ item.status === 'available' ? '立即租赁' : '已租出' }}
                 </el-button>
-                <el-button
-                  type="default"
-                  size="small"
+                <el-button 
+                  type="default" 
+                  size="small" 
                   @click.stop="contactOwner(item)"
-                  style="margin-left:8px"
+                  :icon="ChatDotRound"
                 >
                   联系出租方
                 </el-button>
@@ -241,27 +233,6 @@
     </div>
 
     <!-- 分页 -->
-    <!-- 联系出租方对话框 -->
-    <el-dialog
-      v-model="showContactDialog"
-      :title="contactTarget ? `联系 ${contactTarget.owner_name || '发布者'}` : '联系出租方'"
-      width="520px"
-      destroy-on-close
-    >
-    <div style="margin-bottom: 12px; color: #606266;">针对物品：<strong>{{ (contactTarget && contactTarget.iname) || '' }}</strong></div>
-      <el-input
-        type="textarea"
-        v-model="contactMessage"
-        placeholder="请输入要发送的消息，例如：我想在 XX 日期租用，联系方式是..."
-        :rows="6"
-      />
-
-      <template #footer>
-        <el-button @click="showContactDialog = false">取消</el-button>
-        <el-button type="primary" @click="sendMessage" :loading="sendingMessage">发送消息</el-button>
-      </template>
-    </el-dialog>
-
     <div v-if="pagination.total > 0" class="pagination-wrapper">
       <el-pagination
         :current-page="pagination.current"
@@ -281,7 +252,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
-  Search, Grid, List, Star, LocationInformation, View, ShoppingCart
+  Search, Grid, List, Star, LocationInformation, View, ShoppingCart, ChatDotRound
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
@@ -397,14 +368,7 @@ const rentItem = async (item) => {
   router.push(`/items/${item.iid}`)
 }
 
-// 联系出租方（弹出对话框并发送消息）
-const showContactDialog = ref(false)
-const contactTarget = ref(null)
-const contactMessage = ref('')
-const sendingMessage = ref(false)
-
-const contactOwner = (item) => {
-  // 需要登录
+const contactOwner = async (item) => {
   if (!userStore.isLoggedIn) {
     ElMessageBox.confirm('请先登录后再联系出租方', '提示', {
       confirmButtonText: '去登录',
@@ -416,67 +380,22 @@ const contactOwner = (item) => {
     return
   }
 
-  contactTarget.value = item
-  contactMessage.value = `你好，我对《${item.iname}》感兴趣，请问还可租赁吗？` // 简短模板
-  showContactDialog.value = true
-}
-
-const sendMessage = async () => {
-  if (!contactTarget.value) return
-  const content = (contactMessage.value || '').trim()
-  if (!content) {
-    ElMessage.warning('请输入消息内容')
+  // 检查是否是自己的物品
+  if (item.owner_uid === userStore.userInfo?.uid) {
+    ElMessage.warning('不能联系自己')
     return
   }
 
-  sendingMessage.value = true
-  try {
-    // 尝试调用后端消息发送接口（如果后端未实现则会报错）
-    const payload = {
-      to_uid: contactTarget.value.owner_uid || contactTarget.value.owner_id,
-      item_id: contactTarget.value.iid,
-      content
+  // 跳转到消息页面，并传递物品信息
+  router.push({
+    path: '/messages',
+    query: {
+      contact_uid: item.owner_uid,
+      contact_username: item.owner_username || '物品出租方',
+      item_id: item.iid,
+      item_name: item.iname
     }
-
-    try {
-      const res = await fetch('/api/messages/send/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(userStore.token ? { 'Authorization': `Bearer ${userStore.token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      })
-
-      if (res.ok) {
-        ElMessage.success('消息已发送，等待对方回复')
-        showContactDialog.value = false
-        contactMessage.value = ''
-        return
-      }
-    } catch (e) {
-      console.warn('发送消息到后端失败，使用本地mock存储', e)
-    }
-
-    // 后端不可用 -> 本地mock：保存到 localStorage
-    const key = 'mock_messages'
-    const existing = JSON.parse(localStorage.getItem(key) || '[]')
-    existing.push({
-      id: Date.now(),
-      from_uid: userStore.userInfo?.uid || null,
-      to_uid: payload.to_uid,
-      item_id: payload.item_id,
-      content: payload.content || content,
-      created_at: new Date().toISOString(),
-      status: 'sent_local'
-    })
-    localStorage.setItem(key, JSON.stringify(existing))
-    ElMessage.success('消息已保存（本地模拟），后端未启用消息功能')
-    showContactDialog.value = false
-    contactMessage.value = ''
-  } finally {
-    sendingMessage.value = false
-  }
+  })
 }
 
 const loadItems = async () => {
@@ -504,6 +423,11 @@ const loadItems = async () => {
     // 应用筛选条件
     let filteredItems = allItems
     
+    // 基础筛选：只显示可租赁和已租出的物品，过滤掉下架和已删除的物品
+    filteredItems = filteredItems.filter(item => 
+      item.status === 'available' || item.status === 'rented'
+    )
+    
     // 关键词搜索
     if (searchParams.value.keyword) {
       const keyword = searchParams.value.keyword.toLowerCase()
@@ -520,7 +444,7 @@ const loadItems = async () => {
       )
     }
     
-    // 状态筛选
+    // 用户手动状态筛选（在可租赁和已租出的基础上进一步筛选）
     if (searchParams.value.status) {
       filteredItems = filteredItems.filter(item => 
         item.status === searchParams.value.status
@@ -529,28 +453,14 @@ const loadItems = async () => {
     
     // 价格范围筛选
     if (searchParams.value.priceRange) {
-      const pr = String(searchParams.value.priceRange || '')
-      let min = 0
-      let max = Infinity
-      if (pr.includes('+')) {
-        // e.g. "50+"
-        min = parseFloat(pr.replace('+', '')) || 0
-        max = Infinity
-      } else if (pr.includes('-')) {
-        const parts = pr.split('-').map(p => parseFloat(p))
-        min = Number.isFinite(parts[0]) ? parts[0] : 0
-        max = Number.isFinite(parts[1]) ? parts[1] : Infinity
-      } else {
-        const p = parseFloat(pr)
-        if (Number.isFinite(p)) {
-          min = p
-          max = p
-        }
-      }
-
+      const [min, max] = searchParams.value.priceRange.split('-')
       filteredItems = filteredItems.filter(item => {
-        const price = parseFloat(item.rent_price) || 0
-        return price >= min && price <= max
+        const price = parseFloat(item.rent_price)
+        if (max === '+') {
+          return price >= parseFloat(min)
+        } else {
+          return price >= parseFloat(min) && price <= parseFloat(max)
+        }
       })
     }
     

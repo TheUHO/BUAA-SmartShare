@@ -74,7 +74,7 @@
                     我的订单
                   </el-dropdown-item>
                   <el-dropdown-item command="items" :icon="Goods">
-                    我的物品
+                    物品列表
                   </el-dropdown-item>
                   <el-dropdown-item divided command="logout" :icon="SwitchButton">
                     退出登录
@@ -159,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -245,14 +245,20 @@ const handleUserCommand = async (command) => {
 
 // 获取未读消息数量
 const fetchUnreadCount = async () => {
-  if (userStore.isLoggedIn) {
+  if (userStore.isLoggedIn && userStore.userInfo?.uid) {
     try {
-      // 使用模拟数据，避免API超时
-      unreadCount.value = 2 // 模拟2条未读消息
-      console.log('使用模拟未读消息数量:', unreadCount.value)
+      const response = await messageApi.getUnreadCount(userStore.userInfo.uid)
+      if (response && response.status === 'success') {
+        unreadCount.value = response.data.unread_count || 0
+      } else {
+        unreadCount.value = 0
+      }
     } catch (error) {
       console.error('获取未读消息数量失败:', error)
+      unreadCount.value = 0
     }
+  } else {
+    unreadCount.value = 0
   }
 }
 
@@ -264,8 +270,16 @@ onMounted(() => {
   // 获取未读消息数量
   fetchUnreadCount()
   
+  // 监听未读消息刷新事件
+  window.addEventListener('refreshUnreadCount', fetchUnreadCount)
+  
   // 定时刷新未读消息数量
   setInterval(fetchUnreadCount, 30000) // 每30秒刷新一次
+})
+
+// 清理事件监听器
+onUnmounted(() => {
+  window.removeEventListener('refreshUnreadCount', fetchUnreadCount)
 })
 </script>
 

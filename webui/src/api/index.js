@@ -19,8 +19,8 @@ export const userApi = {
     })
   },
 
-  // 创建用户（注册）
-  createUser(data) {
+  // 注册功能（如果后端支持）
+  register(data) {
     return request({
       url: '/users/',
       method: 'post',
@@ -31,7 +31,7 @@ export const userApi = {
   // 更新用户信息
   updateUser(uid, data) {
     return request({
-      url: `/users/${uid}/`,
+      url: `/users/${uid}/update/`,
       method: 'put',
       data
     })
@@ -60,7 +60,7 @@ export const itemApi = {
   // 获取物品列表
   getItems(params = {}) {
     return request({
-      url: '/test/items/',  // 使用测试API
+      url: '/items/',  // 使用真实的物品API
       method: 'get',
       params
     })
@@ -98,7 +98,7 @@ export const itemApi = {
   // 更新物品
   updateItem(iid, data) {
     return request({
-      url: `/items/${iid}/`,
+      url: `/items/${iid}/update/`,
       method: 'put',
       data
     })
@@ -107,7 +107,7 @@ export const itemApi = {
   // 删除物品
   deleteItem(iid) {
     return request({
-      url: `/items/${iid}/`,
+      url: `/items/${iid}/delete/`,
       method: 'delete'
     })
   },
@@ -124,7 +124,7 @@ export const itemApi = {
   // 根据用户获取物品
   getItemsByUser(uid, params = {}) {
     return request({
-      url: `/items/user/${uid}/`,
+      url: `/items/owner/${uid}/`,
       method: 'get',
       params
     })
@@ -153,38 +153,43 @@ export const categoryApi = {
 
 // 消息相关 API
 export const messageApi = {
-  // 获取消息列表
-  getMessages(params = {}) {
-    return request({
-      url: '/messages/',
-      method: 'get',
-      params
-    })
-  },
-
   // 发送消息
   sendMessage(data) {
     return request({
-      url: '/messages/',
+      url: '/test/messages/send/',
       method: 'post',
       data
+    })
+  },
+
+  // 获取对话历史
+  getConversation(user1_uid, user2_uid, params = {}) {
+    return request({
+      url: '/test/messages/conversation/',
+      method: 'get',
+      params: {
+        user1_uid,
+        user2_uid,
+        ...params
+      }
+    })
+  },
+
+  // 获取未读消息数量
+  getUnreadCount(user_uid) {
+    return request({
+      url: '/test/messages/unread-count/',
+      method: 'get',
+      params: { user_uid }
     })
   },
 
   // 标记消息为已读
   markAsRead(mid) {
     return request({
-      url: `/messages/${mid}/read/`,
-      method: 'put'
-    })
-  },
-
-  // 获取对话
-  getConversation(uid1, uid2, params = {}) {
-    return request({
-      url: `/messages/conversation/${uid1}/${uid2}/`,
-      method: 'get',
-      params
+      url: '/test/messages/mark-read/',
+      method: 'post',
+      data: { mid }
     })
   }
 }
@@ -329,7 +334,24 @@ export const uploadApi = {
       headers: {
         'Content-Type': 'multipart/form-data'
       },
-      onUploadProgress: onProgress
+      onUploadProgress: onProgress,
+      // 自定义响应处理，因为上传API的响应格式不同
+      transformResponse: [function (data) {
+        try {
+          const parsed = JSON.parse(data)
+          // 如果是成功响应，包装成标准格式
+          if (parsed.status === 'success') {
+            return {
+              status: 'success',
+              data: parsed.data,
+              ...parsed.data // 同时在顶层也包含url等字段以保持兼容性
+            }
+          }
+          return parsed
+        } catch (error) {
+          return data
+        }
+      }]
     })
   }
 }

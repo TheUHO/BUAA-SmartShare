@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/categories/", include("categories.urls")),
     path("api/orders/", include("orders.urls")),
     path("api/upload/", include("upload.urls")),
+    path("api/messages/", include("user_messages.urls")),
     path("api/test/", include("api.urls")),
 ]
 

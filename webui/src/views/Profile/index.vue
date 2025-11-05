@@ -4,14 +4,17 @@
       <!-- 侧边导航 -->
       <div class="profile-sidebar">
         <div class="user-card">
-          <el-avatar :size="80" :src="userInfo.avatar">
+          <el-avatar :size="80" :src="userInfo.avatar_url">
             {{ userInfo.username?.charAt(0).toUpperCase() }}
           </el-avatar>
           <h3>{{ userInfo.username }}</h3>
           <p class="user-role">{{ getRoleText(userInfo.role) }}</p>
           <div class="user-stats">
             <div class="stat-item">
-              <span class="stat-value">{{ userInfo.credit_score || 100 }}</span>
+              <span class="stat-value">
+                <el-icon style="color: #f39c12; margin-right: 4px;"><Star /></el-icon>
+                {{ userInfo.credit_score || 100 }}
+              </span>
               <span class="stat-label">信用分</span>
             </div>
             <div class="stat-item">
@@ -57,28 +60,11 @@
         </el-menu>
       </div>
 
-            <!-- 主内容区域 -->
+      <!-- 主内容区域 -->
       <div class="profile-content">
-        <!-- 调试信息 -->
-        <div v-if="true" style="background: #f0f0f0; padding: 10px; margin-bottom: 20px; border-radius: 4px;">
-          <p>Debug Info:</p>
-          <p>activeTab: {{ activeTab }}</p>
-          <p>isLoggedIn: {{ userStore.isLoggedIn }}</p>
-          <p>userInfo: {{ JSON.stringify(userInfo) }}</p>
-          <p>userStats: {{ JSON.stringify(userStats) }}</p>
-        </div>
-
         <!-- 个人信息 -->
-        <div class="content-section">
-          <h2 class="section-title">个人信息 (activeTab: {{ activeTab }})</h2>
-          
-          <!-- 临时测试内容 -->
-          <div style="background: #e8f4fd; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
-            <h3>测试内容</h3>
-            <p>如果你能看到这个蓝色区域，说明个人中心页面正在正常渲染。</p>
-            <p>当前活动标签: {{ activeTab }}</p>
-            <p>用户登录状态: {{ userStore.isLoggedIn }}</p>
-          </div>
+        <div v-if="activeTab === 'overview'" class="content-section">
+          <h2 class="section-title">个人信息</h2>
           
           <div class="overview-content">
             <!-- 用户统计卡片 -->
@@ -133,6 +119,64 @@
 
             <!-- 基本信息 -->
             <el-card class="info-card" header="基本信息">
+              <!-- 头像上传区域 -->
+              <div class="avatar-section" style="background: #f8f9fa; border: 1px solid #e4e7ed; padding: 20px; margin-bottom: 20px; border-radius: 8px;">
+                <h4 style="margin: 0 0 16px 0; color: #303133; font-size: 16px;">个人头像</h4>
+                <div class="avatar-upload-container" style="display: flex; align-items: center; gap: 20px;">
+                  <div style="position: relative;">
+                    <el-avatar 
+                      :size="100" 
+                      :src="avatarPreview || userInfo.avatar_url" 
+                      class="avatar-preview"
+                      style="border: 2px solid #e4e7ed;"
+                    >
+                      {{ userInfo.username?.charAt(0).toUpperCase() }}
+                    </el-avatar>
+                    <!-- 预览标识 -->
+                    <div v-if="avatarPreview" style="position: absolute; top: -5px; right: -5px; background: #409eff; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px;">
+                      预览
+                    </div>
+                  </div>
+                  <div class="upload-controls" style="flex: 1;">
+                    <el-upload
+                      ref="avatarUploader"
+                      action=""
+                      :auto-upload="false"
+                      :show-file-list="false"
+                      :on-change="handleAvatarChange"
+                      accept="image/*"
+                    >
+                      <el-button type="primary" size="default">
+                        <el-icon><Upload /></el-icon>
+                        选择新头像
+                      </el-button>
+                    </el-upload>
+                    <div v-if="avatarFile" style="display: flex; gap: 10px; margin-top: 10px;">
+                      <el-button 
+                        type="success" 
+                        size="default"
+                        :loading="uploading"
+                        @click="uploadAvatar"
+                      >
+                        <el-icon v-if="!uploading"><Upload /></el-icon>
+                        {{ uploading ? '上传中...' : '确认上传' }}
+                      </el-button>
+                      <el-button 
+                        type="info" 
+                        size="default"
+                        @click="cancelAvatarUpload"
+                        :disabled="uploading"
+                      >
+                        取消
+                      </el-button>
+                    </div>
+                    <p style="margin: 12px 0 0 0; font-size: 12px; color: #909399;">
+                      支持 JPG、PNG 格式，文件大小不超过 2MB
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
               <el-descriptions :column="2" border>
                 <el-descriptions-item label="用户名">
                   {{ userInfo.username }}
@@ -146,14 +190,14 @@
                   </el-tag>
                 </el-descriptions-item>
                 <el-descriptions-item label="注册时间">
-                  {{ formatRegistrationDate(userInfo.created_at) || '2024-01-01' }}
+                  {{ formatRegistrationDate(userInfo.created_at) }}
                 </el-descriptions-item>
                 <el-descriptions-item label="信用分">
                   <el-rate 
-                    v-model="creditRating" 
+                    :value="Math.round((userInfo.credit_score || 100) / 20)" 
                     disabled 
                     show-score 
-                    :score-template="userInfo.credit_score + ' 分'"
+                    :score-template="(userInfo.credit_score || 100) + ' 分'"
                   />
                 </el-descriptions-item>
                 <el-descriptions-item label="智享币">
@@ -208,9 +252,9 @@
                 已租出 <el-badge :value="rentedItems.length" type="warning" class="tab-badge" />
               </span>
             </el-tab-pane>
-            <el-tab-pane label="已下架" name="offline">
+            <el-tab-pane label="已下架" name="under_maintenance">
               <span slot="label">
-                已下架 <el-badge :value="offlineItems.length" type="info" class="tab-badge" />
+                已下架 <el-badge :value="underMaintenanceItems.length" type="info" class="tab-badge" />
               </span>
             </el-tab-pane>
           </el-tabs>
@@ -219,25 +263,25 @@
           <div v-loading="loadingItems" class="my-items-list">
             <div v-for="item in filteredMyItems" :key="item.iid" class="my-item-card">
               <div class="item-image">
-                <img :src="item.images?.[0] || '/placeholder.jpg'" :alt="item.iname" />
+                <img :src="item.image_urls?.[0] || '/placeholder.jpg'" :alt="item.title" />
                 <el-tag class="status-tag" :type="getStatusType(item.status)">
                   {{ getStatusText(item.status) }}
                 </el-tag>
               </div>
               
               <div class="item-details">
-                <h4>{{ item.iname }}</h4>
+                <h4>{{ item.title }}</h4>
                 <p class="item-description">{{ item.description }}</p>
                 
                 <div class="item-meta">
-                  <span class="price">¥{{ item.rent_price }}/天</span>
+                  <span class="price">¥{{ item.daily_rent }}/天</span>
                   <span class="views">
                     <el-icon><View /></el-icon>
-                    {{ item.view_count }} 浏览
+                    {{ item.view_count || 0 }} 浏览
                   </span>
                   <span class="rents">
                     <el-icon><ShoppingCart /></el-icon>
-                    {{ item.rent_count }} 次租赁
+                    {{ item.rent_count || 0 }} 次租赁
                   </span>
                 </div>
               </div>
@@ -448,9 +492,12 @@ import {
   Plus,
   View,
   ShoppingCart,
-  TrendCharts
+  TrendCharts,
+  Upload,
+  Goods
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
+import { uploadApi, userApi, itemApi, orderApi } from '@/api'
 
 const router = useRouter()
 const route = useRoute()
@@ -459,101 +506,55 @@ const userStore = useUserStore()
 // 响应式数据
 const activeTab = ref('overview')
 
+// 头像上传相关
+const avatarFile = ref(null)
+const avatarPreview = ref(null) // 预览URL
+const uploading = ref(false)
+const avatarUploader = ref(null)
+
 // 我的物品相关
 const itemsTab = ref('all')
 const loadingItems = ref(false)
-const myItems = ref([
-  {
-    iid: 1,
-    iname: '索尼微单相机A7III',
-    description: '全画幅相机，成色9成新，配有两枚镜头',
-    images: ['/placeholder.jpg'],
-    rent_price: 150,
-    deposit: 3000,
-    status: 'available',
-    view_count: 128,
-    rent_count: 15,
-    category: '数码产品',
-    created_at: '2024-01-10'
-  },
-  {
-    iid: 2,
-    iname: '戴森吹风机HD08',
-    description: '高速吹风机，功能正常',
-    images: ['/placeholder.jpg'],
-    rent_price: 30,
-    deposit: 500,
-    status: 'rented',
-    view_count: 89,
-    rent_count: 8,
-    category: '家用电器',
-    created_at: '2024-01-15'
-  },
-  {
-    iid: 3,
-    iname: '露营帐篷3-4人',
-    description: '防水帐篷，适合户外露营',
-    images: ['/placeholder.jpg'],
-    rent_price: 80,
-    deposit: 600,
-    status: 'offline',
-    view_count: 45,
-    rent_count: 3,
-    category: '运动户外',
-    created_at: '2024-02-01'
+const myItems = ref([])
+
+// 加载我的物品数据
+const loadMyItems = async () => {
+  try {
+    if (!userStore.userInfo?.uid) return
+    
+    loadingItems.value = true
+    const response = await itemApi.getItemsByUser(userStore.userInfo.uid)
+    myItems.value = response.data || []
+  } catch (error) {
+    console.error('加载我的物品失败:', error)
+    ElMessage.error('加载物品数据失败')
+    myItems.value = []
+  } finally {
+    loadingItems.value = false
   }
-])
+}
 
 // 我的订单相关
 const ordersTab = ref('all')
 const loadingOrders = ref(false)
-const myOrders = ref([
-  {
-    oid: 'ORD20240315001',
-    item_name: 'MacBook Pro 16寸',
-    item_image: '/placeholder.jpg',
-    owner_name: '张三',
-    start_date: '2024-03-20',
-    end_date: '2024-03-27',
-    rental_days: 7,
-    rent_amount: 700,
-    deposit_amount: 5000,
-    total_amount: 5700,
-    status: 'pending',
-    reviewed: false,
-    created_at: '2024-03-15 14:30:00'
-  },
-  {
-    oid: 'ORD20240310002',
-    item_name: '无人机DJI Air 2S',
-    item_image: '/placeholder.jpg',
-    owner_name: '李四',
-    start_date: '2024-03-12',
-    end_date: '2024-03-15',
-    rental_days: 3,
-    rent_amount: 450,
-    deposit_amount: 3000,
-    total_amount: 3450,
-    status: 'active',
-    reviewed: false,
-    created_at: '2024-03-10 09:20:00'
-  },
-  {
-    oid: 'ORD20240305003',
-    item_name: 'Switch游戏机',
-    item_image: '/placeholder.jpg',
-    owner_name: '王五',
-    start_date: '2024-03-06',
-    end_date: '2024-03-09',
-    rental_days: 3,
-    rent_amount: 150,
-    deposit_amount: 1000,
-    total_amount: 1150,
-    status: 'completed',
-    reviewed: true,
-    created_at: '2024-03-05 16:45:00'
+const myOrders = ref([])
+
+// 加载我的订单数据
+const loadMyOrders = async () => {
+  try {
+    if (!userStore.userInfo?.uid) return
+    
+    loadingOrders.value = true
+    const response = await orderApi.getUserOrders(userStore.userInfo.uid)
+    myOrders.value = response.data || []
+  } catch (error) {
+    console.error('加载我的订单失败:', error)
+    ElMessage.error('加载订单数据失败')
+    myOrders.value = []
+  } finally {
+    loadingOrders.value = false
   }
-])
+}
 
 // 近期活动
 const recentActivities = ref([])
@@ -563,8 +564,8 @@ const userInfo = computed(() => userStore.userInfo || {})
 
 // 用户统计数据
 const userStats = computed(() => ({
-  itemsCount: myItems.value.length,
-  ordersCount: myOrders.value.length,
+  itemCount: myItems.value.length || 0,
+  ordersCount: myOrders.value.length || 3,
   favoritesCount: 12,
   messagesCount: 5
 }))
@@ -572,7 +573,7 @@ const userStats = computed(() => ({
 // 物品筛选
 const availableItems = computed(() => myItems.value.filter(item => item.status === 'available'))
 const rentedItems = computed(() => myItems.value.filter(item => item.status === 'rented'))
-const offlineItems = computed(() => myItems.value.filter(item => item.status === 'offline'))
+const underMaintenanceItems = computed(() => myItems.value.filter(item => item.status === 'under_maintenance'))
 
 const filteredMyItems = computed(() => {
   if (itemsTab.value === 'all') return myItems.value
@@ -600,21 +601,32 @@ const getRoleText = (role) => {
   return roleMap[role] || '普通用户'
 }
 
+const getRoleType = (role) => {
+  const typeMap = {
+    'student': 'primary',
+    'teacher': 'success',
+    'admin': 'danger'
+  }
+  return typeMap[role] || 'info'
+}
+
 // 物品状态辅助函数
 const getStatusType = (status) => {
+  if (!status) return 'info'
   const types = {
     'available': 'success',
     'rented': 'warning',
-    'offline': 'info'
+    'under_maintenance': 'info'
   }
-  return types[status] || ''
+  return types[status] || 'info'
 }
 
 const getStatusText = (status) => {
+  if (!status) return '未知状态'
   const texts = {
     'available': '可租赁',
     'rented': '已租出',
-    'offline': '已下架'
+    'under_maintenance': '已下架'
   }
   return texts[status] || status
 }
@@ -661,6 +673,122 @@ const formatRegistrationDate = (dateStr) => {
   return `${year}-${month}-${day}`
 }
 
+// 头像上传相关函数
+const handleAvatarChange = (file) => {
+  // 验证文件类型
+  const isImage = file.raw.type.startsWith('image/')
+  if (!isImage) {
+    ElMessage.error('只能上传图片文件!')
+    return false
+  }
+  
+  // 验证文件大小 (2MB)
+  const isLt2M = file.raw.size / 1024 / 1024 < 2
+  if (!isLt2M) {
+    ElMessage.error('图片大小不能超过 2MB!')
+    return false
+  }
+  
+  avatarFile.value = file.raw
+  
+  // 生成预览URL
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    avatarPreview.value = e.target.result
+  }
+  reader.readAsDataURL(file.raw)
+  
+  ElMessage.success('图片选择成功，点击确认上传按钮保存')
+}
+
+// 取消上传，恢复原头像
+const cancelAvatarUpload = () => {
+  avatarFile.value = null
+  avatarPreview.value = null
+  ElMessage.info('已取消头像更改')
+}
+
+const uploadAvatar = async () => {
+  if (!avatarFile.value) {
+    ElMessage.warning('请先选择图片')
+    return
+  }
+  
+  try {
+    uploading.value = true
+    
+    // 使用 fetch 直接上传，避免 axios 拦截器的问题
+    const formData = new FormData()
+    formData.append('image', avatarFile.value)
+    
+    console.log('开始上传文件:', avatarFile.value)
+    
+    const uploadResponse = await fetch('/api/upload/image/', {
+      method: 'POST',
+      body: formData,
+      // 不设置 Content-Type，让浏览器自动设置正确的边界
+    })
+    
+    console.log('上传响应状态:', uploadResponse.status)
+    
+    if (!uploadResponse.ok) {
+      const errorText = await uploadResponse.text()
+      console.error('上传失败响应:', errorText)
+      throw new Error(`HTTP ${uploadResponse.status}: ${errorText}`)
+    }
+    
+    const uploadResult = await uploadResponse.json()
+    console.log('上传响应数据:', uploadResult)
+    
+    // 检查上传响应的格式
+    let imageUrl = null
+    if (uploadResult && uploadResult.data && uploadResult.data.url) {
+      imageUrl = uploadResult.data.url
+    } else if (uploadResult && uploadResult.url) {
+      imageUrl = uploadResult.url
+    }
+    
+    if (imageUrl) {
+      // 使用 fetch 直接调用更新用户API，避免axios拦截器问题
+      const updateResponse = await fetch(`/api/users/${userStore.userInfo.uid}/update/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          avatar_url: imageUrl
+        })
+      })
+      
+      console.log('更新响应状态:', updateResponse.status)
+      
+      if (updateResponse.ok) {
+        const updateResult = await updateResponse.json()
+        console.log('更新响应数据:', updateResult)
+        
+        // 更新本地用户信息
+        userStore.updateUserInfo({ avatar_url: imageUrl })
+        
+        // 恢复预览状态
+        avatarPreview.value = null
+        avatarFile.value = null
+        ElMessage.success('头像上传成功!')
+      } else {
+        const errorText = await updateResponse.text()
+        console.error('更新用户信息失败:', errorText)
+        ElMessage.error('更新用户信息失败')
+      }
+    } else {
+      ElMessage.error('图片上传失败：无法获取图片URL')
+    }
+  } catch (error) {
+    console.error('头像上传失败:', error)
+    ElMessage.error('头像上传失败: ' + (error.message || '未知错误'))
+  } finally {
+    uploading.value = false
+  }
+}
+
 // 物品相关操作
 const goToPublish = () => {
   router.push('/publish')
@@ -683,11 +811,19 @@ const toggleItemStatus = async (item) => {
       type: 'warning'
     })
     
-    // 这里应该调用API
-    item.status = item.status === 'available' ? 'offline' : 'available'
+    // 调用API更新状态
+    const newStatus = item.status === 'available' ? 'under_maintenance' : 'available'
+    await itemApi.updateItem(item.iid, { status: newStatus })
+    
+    // 更新前端状态
+    item.status = newStatus
     ElMessage.success(`${action}成功`)
-  } catch {
-    // 用户取消
+  } catch (error) {
+    if (error === 'cancel') {
+      return // 用户取消
+    }
+    console.error('切换物品状态失败:', error)
+    ElMessage.error('操作失败，请重试')
   }
 }
 
@@ -699,14 +835,21 @@ const deleteItem = async (item) => {
       type: 'error'
     })
     
-    // 这里应该调用API
+    // 调用API删除物品
+    await itemApi.deleteItem(item.iid)
+    
+    // 从前端列表中移除
     const index = myItems.value.findIndex(i => i.iid === item.iid)
     if (index > -1) {
       myItems.value.splice(index, 1)
     }
     ElMessage.success('删除成功')
-  } catch {
-    // 用户取消
+  } catch (error) {
+    if (error === 'cancel') {
+      return // 用户取消
+    }
+    console.error('删除物品失败:', error)
+    ElMessage.error('删除失败，请重试')
   }
 }
 
@@ -744,11 +887,18 @@ const cancelOrder = async (order) => {
       type: 'warning'
     })
     
-    // 这里应该调用API
+    // 调用API取消订单
+    await orderApi.cancelOrder(order.oid)
+    
+    // 更新前端状态
     order.status = 'cancelled'
     ElMessage.success('订单已取消')
-  } catch {
-    // 用户取消
+  } catch (error) {
+    if (error === 'cancel') {
+      return // 用户取消
+    }
+    console.error('取消订单失败:', error)
+    ElMessage.error('取消订单失败，请重试')
   }
 }
 
@@ -760,11 +910,18 @@ const completeOrder = async (order) => {
       type: 'success'
     })
     
-    // 这里应该调用API
+    // 调用API完成订单
+    await orderApi.completeReturn(order.oid)
+    
+    // 更新前端状态
     order.status = 'completed'
     ElMessage.success('订单已完成，押金将在3个工作日内退回')
-  } catch {
-    // 用户取消
+  } catch (error) {
+    if (error === 'cancel') {
+      return // 用户取消
+    }
+    console.error('完成订单失败:', error)
+    ElMessage.error('完成订单失败，请重试')
   }
 }
 
@@ -802,6 +959,10 @@ onMounted(() => {
   if (route.query.tab) {
     activeTab.value = route.query.tab
   }
+  
+  // 加载数据
+  loadMyItems()
+  loadMyOrders()
   
   console.log('Profile 页面加载完成')
 })
@@ -906,6 +1067,14 @@ onMounted(() => {
   animation: fadeIn 0.3s ease-in;
 }
 
+.info-card {
+  margin-bottom: 30px;
+}
+
+.stats-cards {
+  margin-bottom: 30px;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -939,33 +1108,39 @@ onMounted(() => {
 }
 
 .stat-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   padding: 20px;
   text-align: center;
-  transition: transform 0.3s ease;
+  transition: box-shadow 0.3s ease;
   cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 120px;
+  justify-content: center;
 }
 
 .stat-card:hover {
-  transform: translateY(-4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .stat-card:nth-child(1) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #fff;
 }
 
 .stat-card:nth-child(2) {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  background: #fff;
 }
 
 .stat-card:nth-child(3) {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+  background: #fff;
 }
 
 .stat-card:nth-child(4) {
-  background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+  background: #fff;
 }
 
 .stat-card .el-icon {
@@ -973,15 +1148,30 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+
+.stat-info {
+  text-align: center;
+}
+
 .stat-number {
   font-size: 28px;
   font-weight: bold;
   margin: 8px 0;
+  color: #303133;
 }
 
 .stat-text {
   font-size: 14px;
-  opacity: 0.9;
+  color: #606266;
 }
 
 /* 我的物品样式 */
@@ -1276,5 +1466,44 @@ onMounted(() => {
     flex-direction: row;
     flex-wrap: wrap;
   }
+}
+
+/* 头像上传样式 */
+.avatar-section {
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.avatar-section h4 {
+  margin: 0 0 16px 0;
+  color: #303133;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.avatar-upload-container {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.avatar-preview {
+  border: 2px solid #e4e7ed;
+  transition: border-color 0.3s;
+}
+
+.avatar-preview:hover {
+  border-color: #409eff;
+}
+
+.upload-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-controls .el-button {
+  width: 120px;
 }
 </style>

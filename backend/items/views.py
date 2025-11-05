@@ -188,12 +188,17 @@ def update_item(request, iid):
         iid = int(iid)
         data = json.loads(request.body)
         
+        print(f"更新物品请求: ID={iid}, 数据={data}")
+        
         # 检查物品是否存在
-        if not db.get_item_by_id(iid):
+        existing_item = db.get_item_by_id(iid)
+        if not existing_item:
             return JsonResponse({
                 'status': 'error',
                 'message': '物品不存在'
             }, status=404)
+        
+        print(f"找到现有物品: {existing_item}")
         
         # 更新物品
         success = db.update_item(iid, data)
@@ -212,17 +217,22 @@ def update_item(request, iid):
                 'message': '更新物品失败'
             }, status=500)
             
-    except ValueError:
+    except ValueError as e:
+        print(f"ValueError: {e}")
         return JsonResponse({
             'status': 'error',
             'message': '无效的物品ID'
         }, status=400)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as e:
+        print(f"JSON解码错误: {e}")
         return JsonResponse({
             'status': 'error',
             'message': '无效的JSON数据'
         }, status=400)
     except Exception as e:
+        print(f"更新物品异常: {e}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({
             'status': 'error',
             'message': f'更新物品失败: {str(e)}'

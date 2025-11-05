@@ -191,7 +191,10 @@ def update_item(iid: int, updates: Dict[str, Any]) -> bool:
         是否更新成功
     """
     try:
+        print(f"[DEBUG] update_item: iid={iid}, updates={updates}")
+        
         if not updates:
+            print("[DEBUG] 没有更新数据")
             return False
         
         # 构建SET子句
@@ -199,7 +202,7 @@ def update_item(iid: int, updates: Dict[str, Any]) -> bool:
         params = []
         
         allowed_fields = ['title', 'description', 'campus', 'location', 
-                         'daily_rent', 'deposit', 'status', 'image_urls']
+                         'daily_rent', 'deposit', 'status', 'image_urls', 'cid']
         
         for field, value in updates.items():
             if field in allowed_fields:
@@ -209,18 +212,27 @@ def update_item(iid: int, updates: Dict[str, Any]) -> bool:
                     params.append(json.dumps(value))
                 else:
                     params.append(value)
-        
+            else:
+                print(f"[DEBUG] 跳过不允许的字段: {field}")
+
         if not set_clauses:
+            print("[DEBUG] 没有有效的更新字段")
             return False
         
         sql = f"UPDATE items SET {', '.join(set_clauses)} WHERE iid = %s"
         params.append(iid)
         
+        print(f"[DEBUG] SQL: {sql}")
+        print(f"[DEBUG] 参数: {params}")
+        
         result = db_manager.execute_update(sql, params)
-        return result and result.get('rowcount', 0) > 0
+        print(f"[DEBUG] 更新结果: {result}")
+        return result > 0
         
     except Exception as e:
         print(f"更新物品失败: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
 

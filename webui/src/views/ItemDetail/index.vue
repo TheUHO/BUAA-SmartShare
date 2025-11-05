@@ -426,8 +426,27 @@ const handleRent = async () => {
 
 // 处理联系出租方
 const handleContact = () => {
-  // TODO: 跳转到消息页面或弹出消息对话框
-  ElMessage.info('功能开发中...')
+  // 检查用户是否已登录
+  if (!userStore.userInfo || !userStore.userInfo.uid) {
+    ElMessage.warning('请先登录后再联系出租方')
+    router.push('/login')
+    return
+  }
+  
+  // 检查是否是自己的物品
+  if (itemInfo.value.owner_id === userStore.userInfo.uid) {
+    ElMessage.warning('不能联系自己')
+    return
+  }
+  
+  // 跳转到消息页面，传递出租方信息
+  router.push({
+    path: '/messages',
+    query: {
+      userId: itemInfo.value.owner_id,
+      userName: ownerInfo.value.username || '出租方'
+    }
+  })
 }
 
 // 处理收藏

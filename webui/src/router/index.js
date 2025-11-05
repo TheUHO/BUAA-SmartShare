@@ -74,7 +74,7 @@ const routes = [
       {
         path: '/profile',
         name: 'Profile',
-        component: () => import('@/views/Profile/clean.vue'),
+        component: () => import('@/views/Profile/index.vue'),
         meta: {
           title: '个人中心',
           icon: 'User'
