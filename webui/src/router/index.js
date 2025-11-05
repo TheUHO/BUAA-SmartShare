@@ -53,6 +53,16 @@ const routes = [
         }
       },
       {
+        path: '/test-upload',
+        name: 'TestUpload',
+        component: () => import('@/views/TestUpload.vue'),
+        meta: {
+          title: '图片上传测试',
+          icon: 'Upload',
+          hidden: false  // 设为 false 让它显示在菜单中，方便测试
+        }
+      },
+      {
         path: '/messages',
         name: 'Messages',
         component: () => import('@/views/Messages/index.vue'),
@@ -71,12 +81,30 @@ const routes = [
         }
       },
       {
+        path: '/my-items',
+        name: 'MyItems',
+        component: () => import('@/views/Profile/MyItems.vue'),
+        meta: {
+          title: '我的物品',
+          icon: 'Box'
+        }
+      },
+      {
         path: '/publish',
         name: 'Publish',
         component: () => import('@/views/Publish/index.vue'),
         meta: {
           title: '发布物品',
           icon: 'Plus'
+        }
+      },
+      {
+        path: '/test/upload',
+        name: 'TestUpload',
+        component: () => import('@/views/Test/ImageUpload.vue'),
+        meta: {
+          title: '图片上传测试',
+          hidden: true
         }
       }
     ]

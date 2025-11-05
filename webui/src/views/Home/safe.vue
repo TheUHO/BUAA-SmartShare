@@ -226,9 +226,9 @@ const loadData = async () => {
     const response = await itemApi.getItems({ limit: 8 })
     console.log('物品列表API响应:', response)
     
-    if (response && response.data && response.data.length > 0) {
+    if (response && response.data && response.data.data && response.data.data.length > 0) {
       // 处理真实API数据
-      const items = response.data.map(item => ({
+      const items = response.data.data.map(item => ({
         iid: item.iid,
         iname: item.title, // API返回title字段
         rent_price: parseFloat(item.daily_rent), // API返回daily_rent字段
@@ -236,7 +236,8 @@ const loadData = async () => {
         category_name: item.category_name,
         location: item.location || item.campus,
         status: item.status,
-        view_count: item.view_count || 0
+        view_count: item.view_count || 0,
+        rent_count: item.rent_count || 0
       }))
       
       latestItems.value = items

@@ -6,7 +6,31 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 import json
+import decimal
+import datetime
 from . import db
+
+
+def serialize_item_data(items):
+    """序列化物品数据，处理Decimal和datetime类型"""
+    if not items:
+        return []
+    
+    serialized_items = []
+    for item in items:
+        serialized_item = {}
+        for key, value in item.items():
+            if isinstance(value, decimal.Decimal):
+                serialized_item[key] = float(value)
+            elif isinstance(value, datetime.datetime):
+                serialized_item[key] = value.isoformat()
+            elif isinstance(value, datetime.date):
+                serialized_item[key] = value.isoformat()
+            else:
+                serialized_item[key] = value
+        serialized_items.append(serialized_item)
+    
+    return serialized_items
 
 
 def health_check(request):
@@ -49,10 +73,13 @@ def list_items(request):
         # 获取物品列表
         items = db.list_items(limit=limit, offset=offset, filters=filters)
         
+        # 序列化数据
+        serialized_items = serialize_item_data(items)
+        
         return JsonResponse({
             'status': 'success',
-            'data': items,
-            'count': len(items)
+            'data': serialized_items,
+            'count': len(serialized_items)
         })
         
     except Exception as e:
@@ -73,9 +100,12 @@ def get_item(request, iid):
             # 增加浏览次数
             db.increment_view_count(iid)
             
+            # 序列化单个物品数据
+            serialized_item = serialize_item_data([item])[0] if item else None
+            
             return JsonResponse({
                 'status': 'success',
-                'data': item
+                'data': serialized_item
             })
         else:
             return JsonResponse({

@@ -2,7 +2,7 @@
 Categories 应用的原生SQL数据库操作模块
 """
 
-from smartshare_backend.db_manager import db_manager
+from smartshare_backend.db_manager import get_db_manager
 from typing import List, Dict, Optional, Any
 
 
@@ -27,7 +27,7 @@ def create_category(cname: str, description: str = None, parent_id: int = None,
         VALUES (%s, %s, %s, %s, %s)
         """
         
-        result = db_manager.execute_update(sql, (
+        result = get_db_manager().execute_update(sql, (
             cname, description, parent_id, icon_url, sort_order
         ))
         
@@ -61,7 +61,7 @@ def get_category_by_id(cid: int) -> Optional[Dict[str, Any]]:
         WHERE c.cid = %s
         """
         
-        result = db_manager.execute_query(sql, (cid,))
+        result = get_db_manager().execute_query(sql, (cid,))
         
         if result and len(result) > 0:
             return result[0]
@@ -126,7 +126,7 @@ def list_categories(limit: int = 50, offset: int = 0, filters: Dict[str, Any] = 
         """
         
         params.extend([limit, offset])
-        result = db_manager.execute_query(sql, params)
+        result = get_db_manager().execute_query(sql, params)
         
         return result
         
@@ -167,7 +167,7 @@ def update_category(cid: int, updates: Dict[str, Any]) -> bool:
         sql = f"UPDATE categories SET {', '.join(set_clauses)} WHERE cid = %s"
         params.append(cid)
         
-        result = db_manager.execute_update(sql, params)
+        result = get_db_manager().execute_update(sql, params)
         return result and result.get('rowcount', 0) > 0
         
     except Exception as e:
@@ -187,7 +187,7 @@ def delete_category(cid: int) -> bool:
     """
     try:
         sql = "UPDATE categories SET is_active = FALSE WHERE cid = %s"
-        result = db_manager.execute_update(sql, (cid,))
+        result = get_db_manager().execute_update(sql, (cid,))
         return result and result.get('rowcount', 0) > 0
         
     except Exception as e:

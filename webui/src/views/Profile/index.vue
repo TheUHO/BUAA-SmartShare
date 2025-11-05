@@ -146,7 +146,7 @@
                   </el-tag>
                 </el-descriptions-item>
                 <el-descriptions-item label="注册时间">
-                  {{ userInfo.created_at || '2024-01-01' }}
+                  {{ formatRegistrationDate(userInfo.created_at) || '2024-01-01' }}
                 </el-descriptions-item>
                 <el-descriptions-item label="信用分">
                   <el-rate 
@@ -650,6 +650,15 @@ const formatDate = (dateStr) => {
 const formatDateTime = (dateTimeStr) => {
   if (!dateTimeStr) return ''
   return dateTimeStr.replace('T', ' ').substring(0, 16)
+}
+
+const formatRegistrationDate = (dateStr) => {
+  if (!dateStr) return ''
+  const date = new Date(dateStr)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 // 物品相关操作

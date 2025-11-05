@@ -45,11 +45,19 @@ export const useAppStore = defineStore('app', {
       
       try {
         const response = await categoryApi.getCategories()
-        console.log('API响应:', response)
+        console.log('分类API响应:', response)
         
-        if (response && response.data) {
-          this.setCategories(response.data)
-          console.log('分类列表加载成功:', response.data)
+        if (response && response.data && response.status === 'success') {
+          // 修复：API返回的数据在 response.data 中，而不是 response.data.data
+          const categories = response.data.map(cat => ({
+            id: cat.cid,       // 映射 cid 到 id
+            cid: cat.cid,      // 保留原始 cid
+            cname: cat.cname,  // 保留分类名称
+            name: cat.cname,   // 映射到 name 字段以兼容旧代码
+            description: cat.description
+          }))
+          this.setCategories(categories)
+          console.log('✅ 分类列表加载成功:', categories.length, '个分类')
         } else {
           throw new Error('API响应格式错误')
         }

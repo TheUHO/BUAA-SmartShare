@@ -73,6 +73,71 @@
           </div>
         </div>
 
+        <!-- 订单进度 -->
+        <div class="progress-info">
+          <h3>订单进度</h3>
+          <div class="progress-timeline">
+            <div class="timeline-item" :class="{ active: true }">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title">订单创建</div>
+                <div class="timeline-time">{{ formatDateTime(order.created_at) }}</div>
+              </div>
+            </div>
+            
+            <div class="timeline-item" :class="{ active: ['confirmed', 'in_progress', 'completed'].includes(order.status) }">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title">确认租出</div>
+                <div class="timeline-time" v-if="['confirmed', 'in_progress', 'completed'].includes(order.status)">
+                  {{ order.status === 'pending' ? '待确认' : '已确认' }}
+                </div>
+              </div>
+            </div>
+            
+            <div class="timeline-item" :class="{ active: ['in_progress', 'completed'].includes(order.status) }">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title">开始租用</div>
+                <div class="timeline-time" v-if="['in_progress', 'completed'].includes(order.status)">
+                  {{ formatDateTime(order.start_time) }}
+                </div>
+              </div>
+            </div>
+            
+            <div class="timeline-item" :class="{ active: order.status === 'completed' }">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title">完成归还</div>
+                <div class="timeline-time" v-if="order.status === 'completed'">
+                  {{ formatDateTime(order.end_time) }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="contact-info">
+          <h3>联系信息</h3>
+          <div class="contact-grid">
+            <div class="contact-item" v-if="order.owner_username">
+              <label>出租方：</label>
+              <span>{{ order.owner_username }}</span>
+            </div>
+            <div class="contact-item" v-if="order.renter_username">
+              <label>租用方：</label>
+              <span>{{ order.renter_username }}</span>
+            </div>
+            <div class="contact-item">
+              <label>订单创建：</label>
+              <span>{{ formatDateTime(order.created_at) }}</span>
+            </div>
+            <div class="contact-item" v-if="order.updated_at">
+              <label>最后更新：</label>
+              <span>{{ formatDateTime(order.updated_at) }}</span>
+            </div>
+          </div>
+        </div>
+
         <!-- 备注信息 -->
         <div class="remark-info" v-if="order.remark">
           <h3>备注信息</h3>
@@ -81,7 +146,51 @@
 
         <!-- 操作按钮 -->
         <div class="action-buttons">
-          <!-- 这里后续添加订单操作按钮 -->
+          <!-- 待确认状态的操作 -->
+          <template v-if="order.status === 'pending'">
+            <!-- 租客可以取消订单 -->
+            <el-button 
+              v-if="order.renter_uid === userStore.userInfo?.uid"
+              type="danger" 
+              :loading="processing"
+              @click="handleCancelOrder"
+            >
+              取消订单
+            </el-button>
+            
+            <!-- 出租方可以确认订单 -->
+            <el-button 
+              v-if="order.owner_uid === userStore.userInfo?.uid"
+              type="primary" 
+              :loading="processing"
+              @click="handleConfirmOrder"
+            >
+              确认租出
+            </el-button>
+          </template>
+
+          <!-- 已确认状态的操作 -->
+          <el-button 
+            v-if="order.status === 'confirmed'" 
+            type="success" 
+            :loading="processing"
+            @click="handleStartRental"
+          >
+            开始租用
+          </el-button>
+
+          <!-- 进行中状态的操作 -->
+          <el-button 
+            v-if="order.status === 'in_progress'" 
+            type="warning" 
+            :loading="processing"
+            @click="handleCompleteReturn"
+          >
+            完成归还
+          </el-button>
+
+          <!-- 通用操作 -->
+          <el-button @click="goBack">返回列表</el-button>
         </div>
       </el-card>
 
@@ -93,15 +202,18 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { orderApi } from '@/api'
+import { useUserStore } from '@/store/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 
 // 响应式数据
 const loading = ref(true)
+const processing = ref(false)
 const order = ref(null)
 
 // 获取订单ID
@@ -163,6 +275,87 @@ const loadOrderDetail = async () => {
     ElMessage.error('获取订单详情失败')
   } finally {
     loading.value = false
+  }
+}
+
+// 订单操作方法
+const handleCancelOrder = async () => {
+  try {
+    await ElMessageBox.confirm('确定要取消这个订单吗？', '取消订单', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    processing.value = true
+    await orderApi.cancelOrder(oid)
+    ElMessage.success('订单已取消')
+    
+    // 刷新订单数据
+    await loadOrderDetail()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('取消订单失败:', error)
+      ElMessage.error(error?.response?.data?.message || error?.message || '取消订单失败')
+    }
+  } finally {
+    processing.value = false
+  }
+}
+
+const handleConfirmOrder = async () => {
+  try {
+    processing.value = true
+    await orderApi.confirmOrder(oid)
+    ElMessage.success('订单已确认')
+    
+    // 刷新订单数据
+    await loadOrderDetail()
+  } catch (error) {
+    console.error('确认订单失败:', error)
+    ElMessage.error(error?.response?.data?.message || error?.message || '确认订单失败')
+  } finally {
+    processing.value = false
+  }
+}
+
+const handleStartRental = async () => {
+  try {
+    processing.value = true
+    await orderApi.startRental(oid)
+    ElMessage.success('租用已开始')
+    
+    // 刷新订单数据
+    await loadOrderDetail()
+  } catch (error) {
+    console.error('开始租用失败:', error)
+    ElMessage.error(error?.response?.data?.message || error?.message || '开始租用失败')
+  } finally {
+    processing.value = false
+  }
+}
+
+const handleCompleteReturn = async () => {
+  try {
+    await ElMessageBox.confirm('确认物品已归还完成？', '完成归还', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'success'
+    })
+    
+    processing.value = true
+    await orderApi.completeReturn(oid)
+    ElMessage.success('归还已完成')
+    
+    // 刷新订单数据
+    await loadOrderDetail()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('完成归还失败:', error)
+      ElMessage.error(error?.response?.data?.message || error?.message || '完成归还失败')
+    }
+  } finally {
+    processing.value = false
   }
 }
 
@@ -243,11 +436,11 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-.rental-info, .fee-info, .remark-info {
+.rental-info, .fee-info, .progress-info, .contact-info, .remark-info {
   margin-bottom: 24px;
 }
 
-.rental-info h3, .fee-info h3, .remark-info h3 {
+.rental-info h3, .fee-info h3, .progress-info h3, .contact-info h3, .remark-info h3 {
   margin: 0 0 16px 0;
   font-size: 16px;
   color: #606266;
@@ -266,6 +459,23 @@ onMounted(() => {
 }
 
 .info-item label {
+  color: #909399;
+  font-weight: 500;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.contact-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.contact-item label {
   color: #909399;
   font-weight: 500;
 }
@@ -305,6 +515,62 @@ onMounted(() => {
   justify-content: center;
   padding-top: 16px;
   border-top: 1px solid #ebeef5;
+}
+
+.progress-timeline {
+  position: relative;
+  padding-left: 20px;
+}
+
+.timeline-item {
+  position: relative;
+  padding-bottom: 20px;
+}
+
+.timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 12px;
+  width: 2px;
+  height: calc(100% - 8px);
+  background: #dcdfe6;
+}
+
+.timeline-item.active:not(:last-child)::before {
+  background: #409eff;
+}
+
+.timeline-dot {
+  position: absolute;
+  left: -16px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dcdfe6;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px #dcdfe6;
+}
+
+.timeline-item.active .timeline-dot {
+  background: #409eff;
+  box-shadow: 0 0 0 2px #409eff;
+}
+
+.timeline-content {
+  padding-left: 16px;
+}
+
+.timeline-title {
+  font-weight: 600;
+  color: #606266;
+  margin-bottom: 4px;
+}
+
+.timeline-time {
+  font-size: 12px;
+  color: #909399;
 }
 
 @media (max-width: 768px) {

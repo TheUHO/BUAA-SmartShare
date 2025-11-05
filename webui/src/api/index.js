@@ -60,7 +60,7 @@ export const itemApi = {
   // 获取物品列表
   getItems(params = {}) {
     return request({
-      url: '/items/',
+      url: '/test/items/',  // 使用测试API
       method: 'get',
       params
     })
@@ -86,10 +86,10 @@ export const itemApi = {
     })
   },
 
-  // 创建物品
+  // 发布物品（创建物品）
   createItem(data) {
     return request({
-      url: '/items/',
+      url: '/items/create/',
       method: 'post',
       data
     })
@@ -136,7 +136,7 @@ export const categoryApi = {
   // 获取分类列表
   getCategories(params = {}) {
     return request({
-      url: '/categories/',
+      url: '/test/categories/',  // 使用测试API
       method: 'get',
       params
     })
@@ -311,6 +311,25 @@ export const orderApi = {
       url: `/orders/${oid}/status/`,
       method: 'post',
       data
+    })
+  }
+}
+
+// 文件上传相关API
+export const uploadApi = {
+  // 上传图片
+  uploadImage(file, onProgress) {
+    const formData = new FormData()
+    formData.append('image', file)
+    
+    return request({
+      url: '/upload/image/',
+      method: 'post',
+      data: formData,
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      },
+      onUploadProgress: onProgress
     })
   }
 }

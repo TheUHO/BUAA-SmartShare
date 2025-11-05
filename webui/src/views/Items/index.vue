@@ -148,12 +148,21 @@
             </div>
             
             <div class="item-actions">
-              <el-button type="primary" size="small" @click.stop="rentItem(item)">
+              <el-button 
+                type="primary" 
+                size="small" 
+                @click.stop="rentItem(item)"
+                :disabled="item.status !== 'available'"
+              >
                 {{ item.status === 'available' ? '立即租赁' : '已租出' }}
               </el-button>
-              <el-button type="default" size="small" @click.stop="collectItem(item)">
-                <el-icon><Star /></el-icon>
-                收藏
+              <el-button
+                type="default"
+                size="small"
+                @click.stop="contactOwner(item)"
+                style="margin-left:8px"
+              >
+                联系出租方
               </el-button>
             </div>
           </div>
@@ -201,11 +210,21 @@
               </div>
               
               <div class="row-actions">
-                <el-button type="primary" size="small" @click.stop="rentItem(item)">
-                  立即租赁
+                <el-button 
+                  type="primary" 
+                  size="small" 
+                  @click.stop="rentItem(item)"
+                  :disabled="item.status !== 'available'"
+                >
+                  {{ item.status === 'available' ? '立即租赁' : '已租出' }}
                 </el-button>
-                <el-button type="default" size="small" @click.stop="collectItem(item)">
-                  收藏
+                <el-button
+                  type="default"
+                  size="small"
+                  @click.stop="contactOwner(item)"
+                  style="margin-left:8px"
+                >
+                  联系出租方
                 </el-button>
               </div>
             </div>
@@ -222,6 +241,27 @@
     </div>
 
     <!-- 分页 -->
+    <!-- 联系出租方对话框 -->
+    <el-dialog
+      v-model="showContactDialog"
+      :title="contactTarget ? `联系 ${contactTarget.owner_name || '发布者'}` : '联系出租方'"
+      width="520px"
+      destroy-on-close
+    >
+    <div style="margin-bottom: 12px; color: #606266;">针对物品：<strong>{{ (contactTarget && contactTarget.iname) || '' }}</strong></div>
+      <el-input
+        type="textarea"
+        v-model="contactMessage"
+        placeholder="请输入要发送的消息，例如：我想在 XX 日期租用，联系方式是..."
+        :rows="6"
+      />
+
+      <template #footer>
+        <el-button @click="showContactDialog = false">取消</el-button>
+        <el-button type="primary" @click="sendMessage" :loading="sendingMessage">发送消息</el-button>
+      </template>
+    </el-dialog>
+
     <div v-if="pagination.total > 0" class="pagination-wrapper">
       <el-pagination
         :current-page="pagination.current"
@@ -357,44 +397,188 @@ const rentItem = async (item) => {
   router.push(`/items/${item.iid}`)
 }
 
-const collectItem = async (item) => {
+// 联系出租方（弹出对话框并发送消息）
+const showContactDialog = ref(false)
+const contactTarget = ref(null)
+const contactMessage = ref('')
+const sendingMessage = ref(false)
+
+const contactOwner = (item) => {
+  // 需要登录
   if (!userStore.isLoggedIn) {
-    ElMessage.warning('请先登录')
+    ElMessageBox.confirm('请先登录后再联系出租方', '提示', {
+      confirmButtonText: '去登录',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      router.push('/login')
+    }).catch(() => {})
     return
   }
-  
+
+  contactTarget.value = item
+  contactMessage.value = `你好，我对《${item.iname}》感兴趣，请问还可租赁吗？` // 简短模板
+  showContactDialog.value = true
+}
+
+const sendMessage = async () => {
+  if (!contactTarget.value) return
+  const content = (contactMessage.value || '').trim()
+  if (!content) {
+    ElMessage.warning('请输入消息内容')
+    return
+  }
+
+  sendingMessage.value = true
   try {
-    await itemApi.toggleCollect(item.iid)
-    ElMessage.success('收藏成功')
-  } catch (error) {
-    ElMessage.error('收藏失败: ' + error.message)
+    // 尝试调用后端消息发送接口（如果后端未实现则会报错）
+    const payload = {
+      to_uid: contactTarget.value.owner_uid || contactTarget.value.owner_id,
+      item_id: contactTarget.value.iid,
+      content
+    }
+
+    try {
+      const res = await fetch('/api/messages/send/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(userStore.token ? { 'Authorization': `Bearer ${userStore.token}` } : {})
+        },
+        body: JSON.stringify(payload)
+      })
+
+      if (res.ok) {
+        ElMessage.success('消息已发送，等待对方回复')
+        showContactDialog.value = false
+        contactMessage.value = ''
+        return
+      }
+    } catch (e) {
+      console.warn('发送消息到后端失败，使用本地mock存储', e)
+    }
+
+    // 后端不可用 -> 本地mock：保存到 localStorage
+    const key = 'mock_messages'
+    const existing = JSON.parse(localStorage.getItem(key) || '[]')
+    existing.push({
+      id: Date.now(),
+      from_uid: userStore.userInfo?.uid || null,
+      to_uid: payload.to_uid,
+      item_id: payload.item_id,
+      content: payload.content || content,
+      created_at: new Date().toISOString(),
+      status: 'sent_local'
+    })
+    localStorage.setItem(key, JSON.stringify(existing))
+    ElMessage.success('消息已保存（本地模拟），后端未启用消息功能')
+    showContactDialog.value = false
+    contactMessage.value = ''
+  } finally {
+    sendingMessage.value = false
   }
 }
 
 const loadItems = async () => {
   loading.value = true
   try {
-    const params = {
-      page: pagination.value.current,
-      page_size: pagination.value.pageSize,
-      keyword: searchParams.value.keyword || undefined,
-      category_id: searchParams.value.category || undefined,
-      sort: searchParams.value.sort,
-      status: searchParams.value.status || undefined
+    // 获取所有物品数据
+    const response = await itemApi.getItems({})
+    console.log('物品API响应:', response)
+    
+    // 处理API响应数据格式
+    let allItems = []
+    if (response && response.data) {
+      // 映射字段名以匹配前端期望的格式
+      allItems = (response.data || []).map(item => ({
+        ...item,
+        iname: item.title,           // 标题映射
+        rent_price: item.daily_rent, // 租金映射
+        images: item.image_urls,     // 图片数组映射
+        category_id: item.cid        // 分类ID映射
+      }))
+    } else {
+      allItems = response.items || []
     }
     
-    // 处理价格区间
+    // 应用筛选条件
+    let filteredItems = allItems
+    
+    // 关键词搜索
+    if (searchParams.value.keyword) {
+      const keyword = searchParams.value.keyword.toLowerCase()
+      filteredItems = filteredItems.filter(item => 
+        item.iname.toLowerCase().includes(keyword) ||
+        item.description?.toLowerCase().includes(keyword)
+      )
+    }
+    
+    // 分类筛选
+    if (searchParams.value.category) {
+      filteredItems = filteredItems.filter(item => 
+        item.category_id === searchParams.value.category
+      )
+    }
+    
+    // 状态筛选
+    if (searchParams.value.status) {
+      filteredItems = filteredItems.filter(item => 
+        item.status === searchParams.value.status
+      )
+    }
+    
+    // 价格范围筛选
     if (searchParams.value.priceRange) {
-      const [min, max] = searchParams.value.priceRange.split('-')
-      params.min_price = min
-      if (max !== '+') {
-        params.max_price = max
+      const pr = String(searchParams.value.priceRange || '')
+      let min = 0
+      let max = Infinity
+      if (pr.includes('+')) {
+        // e.g. "50+"
+        min = parseFloat(pr.replace('+', '')) || 0
+        max = Infinity
+      } else if (pr.includes('-')) {
+        const parts = pr.split('-').map(p => parseFloat(p))
+        min = Number.isFinite(parts[0]) ? parts[0] : 0
+        max = Number.isFinite(parts[1]) ? parts[1] : Infinity
+      } else {
+        const p = parseFloat(pr)
+        if (Number.isFinite(p)) {
+          min = p
+          max = p
+        }
       }
+
+      filteredItems = filteredItems.filter(item => {
+        const price = parseFloat(item.rent_price) || 0
+        return price >= min && price <= max
+      })
     }
     
-    const response = await itemApi.getItems(params)
-    items.value = response.items || []
-    pagination.value.total = response.total || 0
+    // 排序
+    if (searchParams.value.sort) {
+      filteredItems.sort((a, b) => {
+        switch (searchParams.value.sort) {
+          case 'price_asc':
+            return parseFloat(a.rent_price) - parseFloat(b.rent_price)
+          case 'price_desc':
+            return parseFloat(b.rent_price) - parseFloat(a.rent_price)
+          case 'popularity':
+            return (b.view_count || 0) - (a.view_count || 0)
+          case 'latest':
+          case 'created_at':
+          default:
+            return new Date(b.created_at) - new Date(a.created_at)
+        }
+      })
+    }
+    
+    // 前端实现分页逻辑
+    const startIndex = (pagination.value.current - 1) * pagination.value.pageSize
+    const endIndex = startIndex + pagination.value.pageSize
+    items.value = filteredItems.slice(startIndex, endIndex)
+    pagination.value.total = filteredItems.length
+    
+    console.log(`筛选结果: 原始${allItems.length}条 -> 筛选后${filteredItems.length}条 -> 当前页显示${items.value.length}条`)
     
   } catch (error) {
     console.error('加载物品列表失败:', error)
@@ -426,9 +610,16 @@ const loadItems = async () => {
 const loadCategories = async () => {
   try {
     const response = await categoryApi.getCategories()
-    categories.value = response.categories || []
+    console.log('物品页面分类API响应:', response)
+    
+    if (response && response.data && response.status === 'success') {
+      categories.value = response.data
+      console.log('✅ 物品页面分类加载成功:', categories.value.length, '个分类')
+    } else {
+      throw new Error('分类API响应格式错误')
+    }
   } catch (error) {
-    console.error('加载分类失败:', error)
+    console.error('❌ 加载分类失败:', error)
     // 使用默认分类
     categories.value = [
       { cid: 1, cname: '数码产品' },
@@ -438,6 +629,7 @@ const loadCategories = async () => {
       { cid: 5, cname: '交通工具' },
       { cid: 6, cname: '其他' }
     ]
+    console.log('使用默认分类数据')
   }
 }
 
@@ -608,6 +800,7 @@ onMounted(async () => {
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
 }
 
@@ -618,6 +811,7 @@ onMounted(async () => {
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   line-height: 1.4;
 }

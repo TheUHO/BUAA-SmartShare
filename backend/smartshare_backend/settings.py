@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'reviews',
     'user_messages',  # 重命名避免与Django内置messages冲突
     'arbitrations',
+    'upload',  # 文件上传应用
 ]
 
 MIDDLEWARE = [
@@ -201,3 +202,11 @@ SESSION_COOKIE_SECURE = False
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 86400  # 24小时
+
+# 媒体文件配置
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# 静态文件配置
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'

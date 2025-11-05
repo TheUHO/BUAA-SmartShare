@@ -1,35 +1,17 @@
-"""
-URL configuration for smartshare_backend project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/4.2/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
 from django.contrib import admin
 from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    # 测试API路由
-    path('api/test/', include('api.urls')),
-    # 登录API
-    path('api/login/', include('api.urls')),
-    # 核心业务模块 API 路由
-    path('api/users/', include('users.urls')),
-    path('api/items/', include('items.urls')),
-    path('api/categories/', include('categories.urls')),
-    path('api/orders/', include('orders.urls')),
-    path('api/credits/', include('credits.urls')),
-    path('api/reviews/', include('reviews.urls')),
-    path('api/messages/', include('user_messages.urls')),
-    path('api/arbitrations/', include('arbitrations.urls')),
+    path("admin/", admin.site.urls),
+    path("api/users/", include("users.urls")),
+    path("api/items/", include("items.urls")),
+    path("api/categories/", include("categories.urls")),
+    path("api/orders/", include("orders.urls")),
+    path("api/upload/", include("upload.urls")),
+    path("api/test/", include("api.urls")),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

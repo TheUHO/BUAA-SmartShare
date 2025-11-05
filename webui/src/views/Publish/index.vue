@@ -1,7 +1,7 @@
 <template>
   <div class="publish-page">
     <div class="page-header">
-      <h1>{{ isEdit ? '编辑物品' : '发布物品' }}</h1>
+      <h1>发布物品</h1>
       <p>分享您的闲置物品，赚取收益</p>
     </div>
 
@@ -38,6 +38,26 @@
           </el-select>
         </el-form-item>
 
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="所在校区" prop="campus" required>
+              <el-select v-model="formData.campus" placeholder="请选择校区" style="width: 100%;">
+                <el-option label="学院路校区" value="xueyuanlu" />
+                <el-option label="沙河校区" value="shahe" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="具体位置" prop="location">
+              <el-input
+                v-model="formData.location"
+                placeholder="如：宿舍楼号、教学楼等"
+                maxlength="100"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
         <el-form-item label="物品描述" prop="description" required>
           <el-input
             v-model="formData.description"
@@ -48,30 +68,35 @@
             show-word-limit
           />
         </el-form-item>
-      </el-card>
 
-      <!-- 图片上传 -->
-      <el-card class="form-section">
-        <template #header>
-          <h3>物品图片</h3>
-        </template>
-
-        <el-form-item label="上传图片" required>
-          <el-upload
-            :file-list="fileList"
-            action="#"
-            list-type="picture-card"
-            :auto-upload="false"
-            :limit="6"
-            accept="image/*"
-            @preview="handlePreview"
-            @remove="handleRemove"
-            @change="handleFileChange"
-          >
-            <el-icon><Plus /></el-icon>
-          </el-upload>
-          <div class="upload-tip">
-            建议上传3-6张图片，第一张将作为封面图，支持JPG、PNG格式
+        <el-form-item label="物品图片" prop="image" required>
+          <div class="image-upload-container">
+            <el-upload
+              class="image-uploader"
+              :action="''"
+              :http-request="handleImageUpload"
+              :before-upload="beforeImageUpload"
+              :on-success="onImageSuccess"
+              :show-file-list="false"
+              :disabled="imageUploading"
+            >
+              <img v-if="formData.image" :src="formData.image" class="uploaded-image" />
+              <div v-else class="upload-placeholder">
+                <el-icon v-if="!imageUploading" class="upload-icon"><Plus /></el-icon>
+                <el-icon v-else class="upload-icon loading"><Loading /></el-icon>
+                <div class="upload-text">
+                  {{ imageUploading ? '上传中...' : '点击上传图片' }}
+                </div>
+              </div>
+            </el-upload>
+            <div class="upload-tips">
+              <p>• 支持 JPG、PNG、GIF、WebP 格式</p>
+              <p>• 图片大小不超过 5MB</p>
+              <p>• 建议尺寸：800x600 像素</p>
+            </div>
+            <div v-if="imageUploadProgress > 0 && imageUploadProgress < 100" class="upload-progress">
+              <el-progress :percentage="imageUploadProgress" />
+            </div>
           </div>
         </el-form-item>
       </el-card>
@@ -141,28 +166,28 @@
           <h3>其他设置</h3>
         </template>
 
-        <el-form-item label="交易方式">
+        <el-form-item label="交付方式">
           <el-checkbox-group v-model="formData.deliveryMethods">
-            <el-checkbox label="face_to_face">面交</el-checkbox>
-            <el-checkbox label="delivery">配送</el-checkbox>
-            <el-checkbox label="pickup">自提</el-checkbox>
+            <el-checkbox value="face_to_face">面交</el-checkbox>
+            <el-checkbox value="pickup">自取</el-checkbox>
+            <el-checkbox value="delivery">配送（费用另计）</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
 
-        <el-form-item label="备注信息">
+        <el-form-item label="备注">
           <el-input
             v-model="formData.notes"
             type="textarea"
             :rows="3"
-            placeholder="其他需要说明的信息（选填）"
+            placeholder="其他需要说明的信息（可选）"
             maxlength="200"
             show-word-limit
           />
         </el-form-item>
 
-        <el-form-item>
-          <el-checkbox v-model="formData.agreeTerms">
-            我已阅读并同意《物品发布协议》和《平台服务条款》
+        <el-form-item prop="agreeTerms" required>
+          <el-checkbox v-model="formData.agreeTerms" required>
+            我已阅读并同意《发布协议》和《服务条款》
           </el-checkbox>
         </el-form-item>
       </el-card>
@@ -171,51 +196,50 @@
       <div class="form-actions">
         <el-button @click="handleCancel">取消</el-button>
         <el-button type="primary" @click="handleSubmit" :loading="submitLoading">
-          {{ isEdit ? '保存修改' : '发布物品' }}
+          发布物品
         </el-button>
       </div>
     </el-form>
-
-    <!-- 图片预览对话框 -->
-    <el-dialog v-model="previewVisible" title="图片预览">
-      <img :src="previewImage" style="width: 100%" alt="preview" />
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Loading } from '@element-plus/icons-vue'
+import { itemApi } from '@/api'
+import { uploadApi } from '@/api'
+import { useUserStore } from '@/store/user'
 
 const router = useRouter()
-const route = useRoute()
+const userStore = useUserStore()
 
 const formRef = ref()
 const submitLoading = ref(false)
-const previewVisible = ref(false)
-const previewImage = ref('')
-const fileList = ref([])
 
-// 是否编辑模式
-const isEdit = ref(!!route.query.edit)
+// 图片上传状态
+const imageUploading = ref(false)
+const imageUploadProgress = ref(0)
 
-// 分类选项
+// 分类选项（需要与后端分类ID对应）
 const categories = ref([
-  { value: 'electronics', label: '数码产品' },
-  { value: 'appliances', label: '生活电器' },
-  { value: 'sports', label: '运动器材' },
-  { value: 'study', label: '学习用品' },
-  { value: 'transport', label: '交通工具' },
-  { value: 'other', label: '其他' }
+  { value: 1, label: '数码产品' },
+  { value: 2, label: '生活电器' },
+  { value: 3, label: '运动器材' },
+  { value: 4, label: '学习用品' },
+  { value: 5, label: '交通工具' },
+  { value: 6, label: '其他' }
 ])
 
 // 表单数据
 const formData = reactive({
   name: '',
-  category: '',
+  category: null, // 改为数字类型对应cid
   description: '',
+  campus: '',
+  location: '',
+  image: '', // 图片URL
   rentPrice: null,
   deposit: null,
   minDays: 1,
@@ -234,6 +258,9 @@ const rules = {
   category: [
     { required: true, message: '请选择物品分类', trigger: 'change' }
   ],
+  campus: [
+    { required: true, message: '请选择所在校区', trigger: 'change' }
+  ],
   description: [
     { required: true, message: '请输入物品描述', trigger: 'blur' },
     { min: 10, max: 500, message: '长度在 10 到 500 个字符', trigger: 'blur' }
@@ -245,22 +272,66 @@ const rules = {
   deposit: [
     { required: true, message: '请输入押金', trigger: 'blur' },
     { type: 'number', min: 0, max: 99999, message: '押金必须在 0-99999 元之间', trigger: 'blur' }
+  ],
+  image: [
+    { required: true, message: '请上传物品图片', trigger: 'change' }
+  ],
+  agreeTerms: [
+    { 
+      validator: (rule, value, callback) => {
+        if (!value) {
+          callback(new Error('请同意发布协议和服务条款'))
+        } else {
+          callback()
+        }
+      }, 
+      trigger: 'change' 
+    }
   ]
 }
 
-// 图片处理
-const handlePreview = (file) => {
-  previewImage.value = file.url
-  previewVisible.value = true
+// 图片上传前验证
+const beforeImageUpload = (file) => {
+  const isValidType = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)
+  const isLt5M = file.size / 1024 / 1024 < 5
+
+  if (!isValidType) {
+    ElMessage.error('只能上传 JPG、PNG、GIF、WebP 格式的图片!')
+    return false
+  }
+  if (!isLt5M) {
+    ElMessage.error('图片大小不能超过 5MB!')
+    return false
+  }
+  return true
 }
 
-const handleRemove = (file, fileList) => {
-  console.log('移除图片:', file)
+// 自定义上传处理
+const handleImageUpload = async (options) => {
+  const { file } = options
+  
+  try {
+    imageUploading.value = true
+    imageUploadProgress.value = 0
+    
+    const response = await uploadApi.uploadImage(file, (progress) => {
+      imageUploadProgress.value = Math.round(progress * 100)
+    })
+    
+    formData.image = response.data.url
+    ElMessage.success('图片上传成功!')
+  } catch (error) {
+    console.error('图片上传失败:', error)
+    ElMessage.error(error.response?.data?.error || '图片上传失败')
+  } finally {
+    imageUploading.value = false
+    imageUploadProgress.value = 0
+  }
 }
 
-const handleFileChange = (file, fileList) => {
-  // 更新文件列表
-  fileList.value = fileList
+// 上传成功回调
+const onImageSuccess = () => {
+  // 由 handleImageUpload 处理
 }
 
 // 表单提交
@@ -275,52 +346,76 @@ const handleSubmit = async () => {
       return
     }
 
-    if (fileList.value.length === 0) {
-      ElMessage.warning('请至少上传一张图片')
+    if (!formData.image) {
+      ElMessage.warning('请上传物品图片')
       return
     }
 
+    // 检查用户登录状态
+    if (!userStore.isLoggedIn || !userStore.userInfo?.uid) {
+      ElMessage.error('请先登录')
+      router.push('/login')
+      return
+    }
+
+    // 确认发布
+    await ElMessageBox.confirm(
+      '确认发布此物品吗？发布后其他用户将能看到此信息。',
+      '确认发布',
+      {
+        confirmButtonText: '确认发布',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+    )
+
     submitLoading.value = true
 
-    // 模拟提交
-    await new Promise(resolve => setTimeout(resolve, 2000))
+    // 将前端数据转换为后端期望的格式
+    const submitData = {
+      owner_uid: userStore.userInfo.uid,
+      cid: formData.category, // 现在使用数字ID
+      title: formData.name,
+      description: formData.description,
+      campus: formData.campus,
+      location: formData.location || '',
+      daily_rent: formData.rentPrice,
+      deposit: formData.deposit,
+      image_urls: formData.image ? [formData.image] : []
+    }
 
-    ElMessage.success(isEdit.value ? '修改成功' : '发布成功')
+    const response = await itemApi.createItem(submitData)
+
+    ElMessage.success('物品发布成功！')
     router.push('/profile?tab=items')
 
   } catch (error) {
-    console.log('表单验证失败:', error)
+    if (error === 'cancel') {
+      return // 用户取消发布
+    }
+    console.error('发布失败:', error)
+    ElMessage.error(error.response?.data?.message || '发布失败，请重试')
   } finally {
     submitLoading.value = false
   }
 }
 
+// 取消
 const handleCancel = () => {
-  router.back()
+  ElMessageBox.confirm(
+    '确认取消发布吗？所有已填写的信息将丢失。',
+    '确认取消',
+    {
+      confirmButtonText: '确认',
+      cancelButtonText: '继续编辑',
+      type: 'warning'
+    }
+  ).then(() => {
+    router.back()
+  }).catch(() => {
+    // 用户选择继续编辑
+  })
 }
-
-// 编辑模式数据加载
-const loadEditData = () => {
-  if (isEdit.value) {
-    // 模拟加载编辑数据
-    Object.assign(formData, {
-      name: '索尼微单相机A7III',
-      category: 'electronics',
-      description: '全画幅相机，成色9成新，配有两枚镜头',
-      rentPrice: 150,
-      deposit: 3000,
-      minDays: 1,
-      maxDays: 7,
-      deliveryMethods: ['face_to_face', 'delivery'],
-      notes: '需要提供有效证件',
-      agreeTerms: true
-    })
-  }
-}
-
-onMounted(() => {
-  loadEditData()
-})
 </script>
 
 <style scoped>
@@ -330,61 +425,125 @@ onMounted(() => {
   margin: 0 auto;
 }
 
+.page-header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
 .page-header h1 {
-  margin: 0 0 8px 0;
+  font-size: 24px;
   color: #303133;
+  margin-bottom: 8px;
 }
 
 .page-header p {
-  margin: 0 0 24px 0;
   color: #909399;
-}
-
-.publish-form {
-  background: white;
-  border-radius: 8px;
-  padding: 24px;
+  font-size: 14px;
 }
 
 .form-section {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .form-section h3 {
-  margin: 0;
-  color: #303133;
   font-size: 16px;
+  color: #303133;
+  margin: 0;
 }
 
 .unit {
   margin-left: 8px;
   color: #909399;
+  font-size: 14px;
 }
 
-.upload-tip {
-  margin-top: 8px;
+.image-upload-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.image-uploader {
+  width: 200px;
+  height: 200px;
+}
+
+.image-uploader :deep(.el-upload) {
+  border: 1px dashed #d9d9d9;
+  border-radius: 6px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: 0.2s;
+  width: 200px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-uploader :deep(.el-upload:hover) {
+  border-color: #409eff;
+}
+
+.uploaded-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #8c939d;
+}
+
+.upload-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.upload-icon.loading {
+  animation: loading 2s linear infinite;
+}
+
+@keyframes loading {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.upload-text {
+  font-size: 14px;
+}
+
+.upload-tips {
   color: #909399;
   font-size: 12px;
+  line-height: 1.5;
+}
+
+.upload-tips p {
+  margin: 2px 0;
+}
+
+.upload-progress {
+  width: 200px;
 }
 
 .form-actions {
-  text-align: center;
-  padding-top: 24px;
-  border-top: 1px solid #f0f0f0;
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 30px;
+  padding-top: 20px;
+  border-top: 1px solid #ebeef5;
 }
 
 .form-actions .el-button {
-  margin: 0 12px;
-  min-width: 100px;
-}
-
-:deep(.el-upload--picture-card) {
-  width: 100px;
-  height: 100px;
-}
-
-:deep(.el-upload-list--picture-card .el-upload-list__item) {
-  width: 100px;
-  height: 100px;
+  padding: 12px 24px;
+  font-size: 14px;
 }
 </style>

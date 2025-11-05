@@ -38,16 +38,12 @@ def create_item(owner_uid: int, cid: int, title: str, description: str,
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         
-        result = db_manager.execute_update(sql, (
+        result = db_manager.execute_insert(sql, (
             owner_uid, cid, title, description, campus, location,
             daily_rent, deposit, image_urls_json
         ))
         
-        if result and result.get('rowcount', 0) > 0:
-            # 获取插入的ID
-            return result.get('lastrowid')
-        
-        return None
+        return result
         
     except Exception as e:
         print(f"创建物品失败: {e}")
