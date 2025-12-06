@@ -21,11 +21,11 @@
           <el-tag :type="getStatusType(order.status)">{{ getStatusText(order.status) }}</el-tag>
           <span class="order-date">{{ formatDate(order.created_at) }}</span>
         </div>
-        
+
         <div class="order-content">
-          <img 
-            :src="order.item_image || '/src/assets/images/item-placeholder.jpg'" 
-            :alt="order.item_title" 
+          <img
+            :src="order.item_image || '/src/assets/images/item-placeholder.jpg'"
+            :alt="order.item_title"
             class="item-image"
           />
           <div class="order-info">
@@ -46,45 +46,45 @@
               备注: {{ order.remark }}
             </p>
           </div>
-          
+
           <div class="order-actions">
-            <el-button 
-              v-if="order.status === 'pending' && order.renter_uid === userStore.userInfo?.uid" 
-              type="danger" 
+            <el-button
+              v-if="order.status === 'pending' && order.renter_uid === userStore.userInfo?.uid"
+              type="danger"
               size="small"
               @click="handleCancelOrder(order.oid)"
             >
               取消订单
             </el-button>
-            
-            <el-button 
-              v-if="order.status === 'pending' && order.owner_uid === userStore.userInfo?.uid" 
-              type="primary" 
+
+            <el-button
+              v-if="order.status === 'pending' && order.owner_uid === userStore.userInfo?.uid"
+              type="primary"
               size="small"
               @click="handleConfirmOrder(order.oid)"
             >
               确认租出
             </el-button>
-            
-            <el-button 
-              v-if="order.status === 'confirmed'" 
-              type="success" 
+
+            <el-button
+              v-if="order.status === 'confirmed'"
+              type="success"
               size="small"
               @click="handleStartRental(order.oid)"
             >
               开始租用
             </el-button>
-            
-            <el-button 
-              v-if="order.status === 'in_progress'" 
-              type="warning" 
+
+            <el-button
+              v-if="order.status === 'in_progress'"
+              type="warning"
               size="small"
               @click="handleCompleteReturn(order.oid)"
             >
               完成归还
             </el-button>
-            
-            <el-button 
+
+            <el-button
               size="small"
               @click="viewOrderDetail(order.oid)"
             >
@@ -155,7 +155,7 @@ const getStatusText = (status) => {
 const loadOrders = async () => {
   try {
     loading.value = true
-    
+
     // 如果用户未登录，显示提示
     if (!userStore.isLoggedIn) {
       ElMessage.warning('请先登录')
@@ -163,33 +163,13 @@ const loadOrders = async () => {
     }
 
     const response = await orderApi.getUserOrders(userStore.userInfo.uid)
-    
+
     if (response.status === 'success') {
       orders.value = response.data || []
       ElMessage.success(`加载了 ${orders.value.length} 个订单`)
     } else {
-      ElMessage.warning('加载订单失败，使用模拟数据')
-      // 模拟数据
-      orders.value = [
-        {
-          oid: 'ORD001',
-          iid: 1,
-          item_title: 'MacBook Pro 16寸',
-          item_image: '',
-          renter_uid: userStore.userInfo?.uid,
-          owner_uid: 1,
-          owner_username: 'admin',
-          start_time: '2024-11-05',
-          end_time: '2024-11-12',
-          daily_rent: 100,
-          deposit: 1000,
-          total_rent: 700,
-          status: 'pending',
-          remark: '需要用于学习项目开发',
-          created_at: '2024-11-04T10:00:00'
-        }
-      ]
-    }
+      ElMessage.error('加载订单失败，请刷新后重试')
+      orders.value = []
   } catch (error) {
     console.error('加载订单失败:', error)
     ElMessage.error('加载订单失败')
@@ -211,7 +191,7 @@ const handleCancelOrder = async (oid) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    
+
     await orderApi.cancelOrder(oid, '用户主动取消')
     ElMessage.success('订单已取消')
     loadOrders() // 重新加载订单
@@ -255,7 +235,7 @@ const handleCompleteReturn = async (oid) => {
       cancelButtonText: '取消',
       type: 'success'
     })
-    
+
     await orderApi.completeReturn(oid)
     ElMessage.success('归还已完成')
     loadOrders()
@@ -269,8 +249,8 @@ const handleCompleteReturn = async (oid) => {
 
 // 查看订单详情
 const viewOrderDetail = (oid) => {
-  ElMessage.info('订单详情功能开发中...')
-  // TODO: 跳转到订单详情页面
+  // 跳转到订单详情页面
+  router.push(`/orders/${oid}/detail`)
 }
 
 // 页面加载时获取数据
@@ -279,7 +259,7 @@ onMounted(() => {
 })
 </script>
   {
-    id: 'ORD002', 
+    id: 'ORD002',
     name: '索尼相机A7III',
     image: '/placeholder.jpg',
     period: '2024-03-10 到 2024-03-17',
@@ -296,7 +276,7 @@ const filteredOrders = computed(() => {
 const getStatusType = (status) => {
   const types = {
     'pending': 'danger',
-    'active': 'warning', 
+    'active': 'warning',
     'completed': 'success',
     'cancelled': 'info'
   }
@@ -307,7 +287,7 @@ const getStatusText = (status) => {
   const texts = {
     'pending': '待支付',
     'active': '进行中',
-    'completed': '已完成', 
+    'completed': '已完成',
     'cancelled': '已取消'
   }
   return texts[status] || status
@@ -471,11 +451,11 @@ onMounted(() => {
   .orders-page {
     padding: 16px;
   }
-  
+
   .order-content {
     flex-direction: column;
   }
-  
+
   .order-actions {
     flex-direction: row;
     flex-wrap: wrap;

@@ -64,7 +64,7 @@
             <!-- 物品描述 -->
             <div class="description-section">
               <h3>物品描述</h3>
-              <p class="description">{{ itemInfo.description }}</p>
+                <div class="description" v-html="renderMarkdown(itemInfo.description)"></div>
             </div>
 
             <!-- 物品详细信息 -->
@@ -126,9 +126,13 @@
                 <el-button size="large" @click="handleContact">
                   联系出租方
                 </el-button>
-                <el-button size="large" @click="handleFavorite">
-                  <el-icon><Star /></el-icon>
-                  收藏
+                <el-button
+                  :type="isFavorited ? 'danger' : 'default'"
+                  size="large"
+                  @click="handleFavorite"
+                  :icon="Star"
+                >
+                  {{ isFavorited ? '已收藏' : '收藏' }}
                 </el-button>
               </div>
             </div>
@@ -167,23 +171,69 @@
           <template #header>
             <h3>用户评价 ({{ reviews.length }})</h3>
           </template>
+
+          <!-- 创建评论表单 -->
+          <div class="create-review-form" v-if="userStore.isLoggedIn && showReviewForm">
+            <h4>发表评价</h4>
+            <el-form :model="reviewForm" label-position="top">
+              <el-form-item label="评分">
+                <el-rate v-model="reviewForm.rating" :max="5" allow-half />
+              </el-form-item>
+              <el-form-item label="评论内容">
+                <el-input
+                  v-model="reviewForm.comment"
+                  type="textarea"
+                  :rows="4"
+                  placeholder="请分享您的使用体验..."
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" @click="submitReview">提交评价</el-button>
+                <el-button @click="showReviewForm = false">取消</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+
+          <!-- 评价列表 -->
           <div class="reviews-list">
-            <div
-              v-for="review in reviews"
-              :key="review.id"
-              class="review-item"
-            >
-              <div class="review-header">
-                <el-avatar :size="40" :src="review.user.avatar" />
-                <div class="review-meta">
-                  <span class="reviewer-name">{{ review.user.username }}</span>
-                  <el-rate v-model="review.rating" disabled size="small" />
-                  <span class="review-date">{{ formatDate(review.created_at) }}</span>
-                </div>
-              </div>
-              <p class="review-content">{{ review.content }}</p>
+            <div v-if="reviews.length === 0" style="text-align: center; padding: 20px;">
+              <el-empty description="暂无评价" />
+              <el-button
+                v-if="userStore.isLoggedIn && !showReviewForm"
+                type="primary"
+                text
+                @click="showReviewForm = true"
+                style="margin-top: 10px"
+              >
+                我来评价
+              </el-button>
             </div>
-            <el-empty v-if="reviews.length === 0" description="暂无评价" />
+            <template v-else>
+              <div
+                v-for="review in reviews"
+                :key="review.rid"
+                class="review-item"
+              >
+                <div class="review-header">
+                  <el-avatar :size="40" />
+                  <div class="review-meta">
+                    <span class="reviewer-name">{{ review.reviewer_name || '用户' }}</span>
+                    <el-rate v-model="review.rating" disabled size="small" />
+                    <span class="review-date">{{ formatDate(review.created_at) }}</span>
+                  </div>
+                </div>
+                <p class="review-content" v-html="renderMarkdown(review.comment)"></p>
+              </div>
+              <el-button
+                v-if="userStore.isLoggedIn && !showReviewForm"
+                type="primary"
+                text
+                @click="showReviewForm = true"
+                style="margin-top: 20px; width: 100%; text-align: center;"
+              >
+                我来评价
+              </el-button>
+            </template>
           </div>
         </el-card>
       </div>
@@ -196,9 +246,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Star } from '@element-plus/icons-vue'
-import { itemApi, orderApi } from '@/api'
+import { itemApi, orderApi, reviewApi, messageApi } from '@/api'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
+import { renderMarkdown } from '@/utils/markdown'
 
 const route = useRoute()
 const router = useRouter()
@@ -213,6 +264,14 @@ const reviews = ref([])
 const imageList = ref([])
 const currentImage = ref('')
 const categoryName = ref('')
+const showReviewForm = ref(false)
+const isFavorited = ref(false)
+
+// 评论表单
+const reviewForm = ref({
+  rating: 5,
+  comment: ''
+})
 
 // 租用表单
 const rentalForm = ref({
@@ -251,140 +310,182 @@ const loadItemDetail = async () => {
   try {
     loading.value = true
     const itemId = route.params.id
-    
-    console.log('正在加载物品详情，ID:', itemId)
-    
-    // 调用真实API获取物品详情
+
+    console.log('Loading item details, ID:', itemId)
+
+    // Call real API to get item details
     const response = await itemApi.getItemById(itemId)
-    console.log('物品详情API响应:', response)
-    
+    console.log('Item details API response:', response)
+
     if (response && response.data) {
-      // 处理后端返回的数据
+      // Handle backend returned data
       const item = response.data
-      
+
       itemInfo.value = {
         id: item.iid,
         title: item.title,
-        price: parseFloat(item.daily_rent), // 后端返回daily_rent字段
+        price: parseFloat(item.daily_rent),
         deposit: parseFloat(item.deposit),
         status: item.status,
-        condition: item.condition || '未说明',
+        condition: item.condition || '未指定',
         description: item.description,
-        location: item.location || item.campus, // 优先使用location，回退到campus
+        location: item.location || item.campus,
         view_count: item.view_count || 0,
         created_at: item.created_at,
-        category_id: item.cid, // 后端返回cid字段
-        owner_id: item.owner_uid // 后端返回owner_uid字段
+        category_id: item.cid,
+        owner_id: item.owner_uid,
+        iid: item.iid,
+        owner_uid: item.owner_uid
       }
-      
-      // 设置分类名称
+
+      // Set category name
       categoryName.value = item.category_name || '未分类'
-      
-      // 设置图片（如果后端有图片数据）
+
+      // Set images
       if (item.image_urls && item.image_urls.length > 0) {
         imageList.value = item.image_urls
         currentImage.value = item.image_urls[0]
       } else {
-        // 使用默认图片
-        imageList.value = ['/src/assets/images/item-placeholder.jpg']
+        imageList.value = ['https://api.dicebear.com/7.x/shapes/svg?seed=item']
         currentImage.value = imageList.value[0]
       }
-      
-      // 设置出租方信息
+
+      // Set owner information
       ownerInfo.value = {
         id: item.owner_uid,
-        username: item.owner_name || '物品所有者',
-        avatar: '/src/assets/images/avatar-default.png',
-        rating: 4.5, // TODO: 从用户API获取真实评分
-        created_at: '2023-09-01' // TODO: 从用户API获取真实注册时间
+        username: item.owner_name || '出租方',
+        avatar: item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_uid}`,
+        rating: item.owner_rating || 4.5,
+        created_at: item.owner_created_at || '2023-09-01'
       }
-      
-      // TODO: 获取评价信息（需要调用评价API）
-      reviews.value = []
-      
-      ElMessage.success('✅ 物品详情加载成功（真实API数据）')
-      
+
+      // Load reviews
+      loadReviews(itemId)
+
+      // Check if already favorited
+      if (userStore.isLoggedIn) {
+        checkFavorteMark(itemId)
+      }
+
+      ElMessage.success('物品详情加载成功')
+
     } else {
-      throw new Error('API返回数据格式错误')
+      throw new Error('Invalid API response format')
     }
-    
+
   } catch (error) {
-    console.error('加载物品详情失败:', error)
-    
-    // 如果API失败，回退到模拟数据
-    console.log('API加载失败，使用模拟数据')
-    
-    itemInfo.value = {
-      id: route.params.id,
-      title: '苹果 MacBook Pro 13寸',
-      price: 50,
-      deposit: 1000,
-      status: 'available',
-      condition: '九成新',
-      description: '2022款 MacBook Pro，配置优秀，适合开发和设计工作。包装完整，配件齐全。',
-      location: '北京航空航天大学',
-      view_count: 128,
-      created_at: '2024-01-15',
-      category_id: 1,
-      owner_id: 2
-    }
-    
-    ownerInfo.value = {
-      id: 2,
-      username: '张同学',
-      avatar: '/src/assets/images/avatar-default.png',
-      rating: 4.8,
-      created_at: '2023-09-01'
-    }
-    
-    imageList.value = [
-      '/src/assets/images/macbook-1.jpg',
-      '/src/assets/images/macbook-2.jpg',
-      '/src/assets/images/macbook-3.jpg'
-    ]
-    
-    currentImage.value = imageList.value[0]
-    categoryName.value = '数码产品'
-    
-    reviews.value = [
-      {
-        id: 1,
-        user: { username: '李同学', avatar: '/src/assets/images/avatar-default.png' },
-        rating: 5,
-        content: '物品状态很好，出租方很负责任，推荐！',
-        created_at: '2024-01-20'
-      }
-    ]
-    
-    ElMessage.warning('使用模拟数据（API连接失败）')
-    
+    console.error('Failed to load item details:', error)
+    ElMessage.error('无法加载物品详情，请稍后重试。')
+
   } finally {
     loading.value = false
   }
 }
 
-// 处理租用
-const handleRent = async () => {
-  // 检查用户是否登录
-  if (!userStore.isLoggedIn) {
-    ElMessage.warning('请先登录')
-    router.push('/login')
-    return
-  }
+// Check if item is favorited
+const checkFavorteMark = async (itemId) => {
+  try {
+    const uid = userStore.userInfo?.uid
+    if (!uid) return
 
-  // 检查是否为自己的物品
-  if (itemInfo.value.owner_uid === userStore.userInfo?.uid) {
-    ElMessage.warning('不能租用自己的物品')
+    const response = await itemApi.checkFavorite(itemId, uid)
+    if (response && response.data && response.data.is_favorited !== undefined) {
+      isFavorited.value = response.data.is_favorited
+    }
+  } catch (error) {
+    console.warn('无法检查收藏状态:', error)
+    isFavorited.value = false
+  }
+}
+
+// Load reviews for the item
+const loadReviews = async (itemId) => {
+  try {
+    const response = await reviewApi.getItemReviews(itemId)
+    if (response && response.data) {
+      reviews.value = Array.isArray(response.data) ? response.data : (response.data.reviews || [])
+    }
+  } catch (error) {
+    console.warn('Failed to load reviews:', error)
+    reviews.value = []
+  }
+}
+
+// Submit review
+const submitReview = async () => {
+  if (!reviewForm.value.comment.trim()) {
+    ElMessage.warning('请输入评论内容')
     return
   }
 
   try {
-    // 显示租期选择对话框
+    // Find a completed order for this item by current user
+    const ordersResponse = await orderApi.getOrders({
+      status: 'completed',
+      limit: 1
+    })
+
+    let oid = null
+    if (ordersResponse && ordersResponse.data) {
+      const userOrders = Array.isArray(ordersResponse.data) ? ordersResponse.data : ordersResponse.data.orders || []
+      const completedOrder = userOrders.find(o => o.iid === itemInfo.value.iid)
+      oid = completedOrder?.oid
+    }
+
+    if (!oid) {
+      ElMessage.warning('你只能评价你租用过的物品')
+      return
+    }
+
+    const reviewData = {
+      oid: oid,
+      reviewer_uid: userStore.userInfo.uid,
+      reviewee_uid: itemInfo.value.owner_uid,
+      rating: reviewForm.value.rating,
+      comment: reviewForm.value.comment,
+      is_anonymous: false
+    }
+
+    const response = await reviewApi.createReview(reviewData)
+
+    if (response && response.status === 'success') {
+      ElMessage.success('提交评价成功！')
+      reviewForm.value = { rating: 5, comment: '' }
+      showReviewForm.value = false
+      // Reload reviews
+      loadReviews(itemInfo.value.iid)
+    } else {
+      ElMessage.error('提交评价失败。')
+    }
+
+  } catch (error) {
+    console.error('Error submitting review:', error)
+    ElMessage.error('提交评价失败，请稍后重试。')
+  }
+}
+
+// Handle rental
+const handleRent = async () => {
+  // Check if user is logged in
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('在租用物品前请先登录')
+    router.push('/login')
+    return
+  }
+
+  // Check if it's own item
+  if (itemInfo.value.owner_uid === userStore.userInfo?.uid) {
+    ElMessage.warning('无法租用自己的物品')
+    return
+  }
+
+  try {
+    // 显示租用确认弹窗
     const { value: rentalData } = await ElMessageBox.prompt(
-      `请确认租用信息：\n物品：${itemInfo.value.title}\n日租金：¥${itemInfo.value.price}/天\n押金：¥${itemInfo.value.deposit}\n租用天数：${rentalForm.value.days}天\n总费用：¥${totalCost.value}`,
+      `请确认租用信息：\n物品: ${itemInfo.value.title}\n开始时间: ${formatDate(rentalForm.value.startDate)}\n租用天数: ${rentalForm.value.days}\n总费用: ¥${totalCost.value}\n\n如有备注请填写，否则可留空。`,
       '确认租用',
       {
-        confirmButtonText: '确定租用',
+        confirmButtonText: '确认',
         cancelButtonText: '取消',
         inputType: 'textarea',
         inputPlaceholder: '请输入备注（可选）',
@@ -392,10 +493,10 @@ const handleRent = async () => {
       }
     )
 
-    // 创建订单数据
+    // Create order data
     const startDate = new Date(rentalForm.value.startDate)
     const endDate = new Date(startDate.getTime() + rentalForm.value.days * 24 * 60 * 60 * 1000)
-    
+
     const orderData = {
       iid: itemInfo.value.iid,
       renter_uid: userStore.userInfo.uid,
@@ -408,54 +509,125 @@ const handleRent = async () => {
       remark: rentalData || ''
     }
 
-    // 调用创建订单API
+    // Call create order API
     const response = await orderApi.createOrder(orderData)
-    
-    ElMessage.success('租用申请已提交，请等待出租方确认')
+
+    // 尝试自动发起支付（如果租客余额足够，后端会扣款并确认订单）
+    try {
+      const createdOrder = response && response.data ? response.data : null
+      const oid = createdOrder ? createdOrder.oid : null
+      if (oid) {
+        const payResp = await orderApi.payOrder(oid)
+        if (payResp && payResp.status === 'success') {
+          ElMessage.success('订单已支付并发送给物主，等待确认。')
+        } else if (payResp && payResp.status === 'error' && payResp.message) {
+          ElMessage.warning('订单已创建，但支付未完成：' + payResp.message)
+        } else {
+          // fallback: show generic success
+          ElMessage.success('订单创建成功！请等待出租方确认。')
+        }
+      } else {
+        ElMessage.success('订单创建成功！请等待出租方确认。')
+      }
+    } catch (payErr) {
+      console.warn('自动支付失败，订单已创建:', payErr)
+      ElMessage.success('订单创建成功！但支付过程中出现问题，请在订单页检查并支付。')
+    }
+
     router.push('/orders')
 
   } catch (error) {
     if (error === 'cancel') {
-      console.log('用户取消租用')
+      console.log('User cancelled rental')
     } else {
-      console.error('创建订单失败:', error)
-      ElMessage.error('订单创建失败，请稍后重试')
+      console.error('Failed to create order:', error)
+      ElMessage.error('创建订单失败，请稍后重试。')
     }
   }
 }
 
-// 处理联系出租方
-const handleContact = () => {
-  // 检查用户是否已登录
+// Handle contact with owner
+const handleContact = async () => {
+  // Check if user is logged in
   if (!userStore.userInfo || !userStore.userInfo.uid) {
-    ElMessage.warning('请先登录后再联系出租方')
+    ElMessage.warning('在联系出租方前请先登录')
     router.push('/login')
     return
   }
-  
-  // 检查是否是自己的物品
+
+  // Check if it's own item
   if (itemInfo.value.owner_id === userStore.userInfo.uid) {
     ElMessage.warning('不能联系自己')
     return
   }
-  
-  // 跳转到消息页面，传递出租方信息
-  router.push({
-    path: '/messages',
-    query: {
-      userId: itemInfo.value.owner_id,
-      userName: ownerInfo.value.username || '出租方'
+
+  try {
+    // Send initial inquiry message
+    const response = await messageApi.sendItemInquiry({
+      sender_uid: userStore.userInfo.uid,
+      item_id: itemInfo.value.iid,
+      item_owner_uid: itemInfo.value.owner_uid,
+      message: '你好，我对' + itemInfo.value.title + '感兴趣，想了解更多信息。'
+    })
+
+    if (response && response.status === 'success') {
+      ElMessage.success('消息已发送')
     }
-  })
+
+    // Navigate to messages page
+    router.push({
+      path: '/messages',
+      query: {
+        userId: itemInfo.value.owner_id,
+        userName: ownerInfo.value.username || 'Owner'
+      }
+    })
+  } catch (error) {
+    console.error('Error sending message:', error)
+    ElMessage.error('发送消息失败，请稍后重试。')
+  }
 }
 
-// 处理收藏
-const handleFavorite = () => {
-  // TODO: 调用收藏API
-  ElMessage.success('已添加到收藏')
+// Handle favorite
+const handleFavorite = async () => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    return
+  }
+
+  const uid = userStore.userInfo?.uid
+  if (!uid) {
+    ElMessage.error('无法获取用户信息，请重新登录')
+    return
+  }
+
+  try {
+    if (isFavorited.value) {
+      // 已收藏 -> 取消收藏
+      const response = await itemApi.removeFavorite(itemInfo.value.iid, uid)
+      if (response && (response.status === 'success' || response.status === 204)) {
+        isFavorited.value = false
+        ElMessage.success('已取消收藏')
+      } else {
+        throw new Error(response?.message || '取消收藏失败')
+      }
+    } else {
+      // 未收藏 -> 添加收藏
+      const response = await itemApi.addFavorite(itemInfo.value.iid, uid)
+      if (response && response.status === 'success') {
+        isFavorited.value = true
+        ElMessage.success('已添加到收藏')
+      } else {
+        throw new Error(response?.message || '收藏失败')
+      }
+    }
+  } catch (error) {
+    console.error('收藏操作失败:', error)
+    ElMessage.error('收藏操作失败，请稍后重试')
+  }
 }
 
-// 组件挂载时加载数据
+// Load data on component mount
 onMounted(() => {
   loadItemDetail()
 })
@@ -647,6 +819,19 @@ onMounted(() => {
   margin-top: 30px;
 }
 
+.create-review-form {
+  background-color: #f5f7fa;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.create-review-form h4 {
+  margin-bottom: 15px;
+  color: #303133;
+  font-weight: 600;
+}
+
 .review-item {
   margin-bottom: 20px;
   padding-bottom: 20px;
@@ -691,15 +876,15 @@ onMounted(() => {
   .detail-content .el-col {
     margin-bottom: 20px;
   }
-  
+
   .info-section {
     padding-left: 0;
   }
-  
+
   .action-buttons {
     flex-direction: column;
   }
-  
+
   .owner-info {
     flex-direction: column;
     text-align: center;

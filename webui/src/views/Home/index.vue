@@ -25,10 +25,10 @@
           查看全部 <el-icon><ArrowRight /></el-icon>
         </el-button>
       </div>
-      
+
       <div class="categories-grid">
-        <div 
-          v-for="category in displayCategories" 
+        <div
+          v-for="category in displayCategories"
           :key="category.cid"
           class="category-card"
           @click="goToCategory(category.cid)"
@@ -53,10 +53,10 @@
           查看更多 <el-icon><ArrowRight /></el-icon>
         </el-button>
       </div>
-      
+
       <div class="items-grid" v-loading="itemsLoading">
-        <div 
-          v-for="item in latestItems" 
+        <div
+          v-for="item in latestItems"
           :key="item.iid"
           class="item-card"
           @click="goToItemDetail(item.iid)"
@@ -67,23 +67,23 @@
               {{ getStatusText(item.status) }}
             </div>
           </div>
-          
+
           <div class="item-info">
             <h4 class="item-title">{{ item.title }}</h4>
             <p class="item-description">{{ item.description }}</p>
-            
+
             <div class="item-meta">
               <div class="price-info">
                 <span class="daily-rent">¥{{ item.daily_rent }}/天</span>
                 <span class="deposit">押金: ¥{{ item.deposit }}</span>
               </div>
-              
+
               <div class="location-info">
                 <el-icon><LocationInformation /></el-icon>
                 <span>{{ item.campus }}</span>
               </div>
             </div>
-            
+
             <div class="item-footer">
               <div class="owner-info">
                 <el-avatar :size="24" :src="item.owner_avatar">
@@ -91,7 +91,7 @@
                 </el-avatar>
                 <span>{{ item.owner_name }}</span>
               </div>
-              
+
               <div class="item-stats">
                 <span><el-icon><View /></el-icon> {{ item.view_count }}</span>
               </div>
@@ -109,10 +109,10 @@
           查看更多 <el-icon><ArrowRight /></el-icon>
         </el-button>
       </div>
-      
+
       <div class="items-grid" v-loading="popularLoading">
-        <div 
-          v-for="item in popularItems" 
+        <div
+          v-for="item in popularItems"
           :key="item.iid"
           class="item-card"
           @click="goToItemDetail(item.iid)"
@@ -121,7 +121,7 @@
             <img :src="item.image_urls?.[0] || '/placeholder.jpg'" :alt="item.title" />
             <div class="hot-badge">🔥 热门</div>
           </div>
-          
+
           <div class="item-info">
             <h4 class="item-title">{{ item.title }}</h4>
             <div class="item-meta">
@@ -163,14 +163,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { 
+import {
   ArrowRight, LocationInformation, View, ShoppingCart,
   Monitor, Phone, Basketball, Reading, Goods, More
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/store/app'
 import { itemApi, categoryApi } from '@/api'
+import { request } from '@/utils/request'
 
 const router = useRouter()
 const appStore = useAppStore()
@@ -264,7 +265,11 @@ const fetchLatestItems = async () => {
       sortBy: 'created_at',
       status: 'available'
     })
-    latestItems.value = response.data
+    // 为每个物品补充 owner_avatar（如果后端未提供）
+    latestItems.value = (response.data || []).map(it => ({
+      ...it,
+      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_uid}`
+    }))
   } catch (error) {
     console.error('获取最新物品失败:', error)
   } finally {
@@ -282,7 +287,10 @@ const fetchPopularItems = async () => {
       sortBy: 'view_count',
       status: 'available'
     })
-    popularItems.value = response.data
+    popularItems.value = (response.data || []).map(it => ({
+      ...it,
+      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_uid}`
+    }))
   } catch (error) {
     console.error('获取热门物品失败:', error)
   } finally {
@@ -293,15 +301,29 @@ const fetchPopularItems = async () => {
 // 获取平台统计
 const fetchStatistics = async () => {
   try {
-    // 这里应该调用统计API，暂时使用模拟数据
-    statistics.value = {
-      totalItems: 1246,
-      totalUsers: 892,
-      totalOrders: 3567,
-      totalSavings: 125670
+    // 调用后端统计API：GET /api/statistics/
+    const response = await request({
+      url: '/api/statistics/',
+      method: 'get'
+    })
+
+    if (response && response.status === 'success') {
+      statistics.value = response.data || {
+        totalItems: 0,
+        totalUsers: 0,
+        totalOrders: 0,
+        totalSavings: 0
+      }
     }
   } catch (error) {
     console.error('获取统计数据失败:', error)
+    // 失败时使用零值默认数据
+    statistics.value = {
+      totalItems: 0,
+      totalUsers: 0,
+      totalOrders: 0,
+      totalSavings: 0
+    }
   }
 }
 
@@ -624,30 +646,30 @@ onMounted(() => {
   .banner-content h2 {
     font-size: 28px;
   }
-  
+
   .banner-content p {
     font-size: 16px;
   }
-  
+
   .categories-grid {
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 16px;
   }
-  
+
   .category-card {
     padding: 16px;
   }
-  
+
   .items-grid {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 16px;
   }
-  
+
   .stats-container {
     grid-template-columns: repeat(2, 1fr);
     gap: 20px;
   }
-  
+
   .stat-number {
     font-size: 28px;
   }

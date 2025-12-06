@@ -26,8 +26,8 @@
           @submit.prevent="handleSubmit"
         >
           <!-- 用户名/邮箱 -->
-          <el-form-item 
-            :label="isLogin ? '用户名或邮箱' : '用户名'" 
+          <el-form-item
+            :label="isLogin ? '用户名或邮箱' : '用户名'"
             prop="username"
           >
             <el-input
@@ -120,7 +120,7 @@
           <el-divider>
             <span class="divider-text">其他登录方式</span>
           </el-divider>
-          
+
           <div class="social-buttons">
             <el-button class="social-btn wechat" @click="loginWithWechat">
               <el-icon><ChatDotRound /></el-icon>
@@ -223,10 +223,10 @@ const resetForm = () => {
 
 const handleSubmit = async () => {
   if (!formRef.value) return
-  
+
   try {
     await formRef.value.validate()
-    
+
     if (!isLogin.value && !agreeTerms.value) {
       ElMessage.warning('请先同意用户协议和隐私政策')
       return
@@ -249,7 +249,7 @@ const handleSubmit = async () => {
 const handleLogin = async () => {
   try {
     console.log('正在尝试登录...', formData.username)
-    
+
     // 准备登录数据
     const loginData = {
       username: formData.username,
@@ -262,62 +262,36 @@ const handleLogin = async () => {
 
     if (response && response.status === 'success' && response.data) {
       // 后端连接成功！
-      ElMessage.success('🎉 登录成功！后端API连接正常')
+      ElMessage.success('登录成功！')
       console.log('后端登录成功:', response.data)
-      
+
       // 保存用户信息和token
       const userData = response.data.user
       const token = response.data.token
-      
+
       userStore.setToken(token)
       userStore.setUserInfo(userData)
-      
+
       // 获取重定向参数，默认跳转到个人中心
       const redirect = route.query.redirect || '/profile'
-      
+
       console.log('登录成功，跳转到:', redirect)
       router.push(redirect)
       return
+    } else {
+      ElMessage.error(response?.message || '登录失败，请检查用户名和密码')
     }
-    
+
   } catch (error) {
     console.error('后端登录失败:', error)
-    
-    // 如果后端连接失败，使用模拟登录
-    if (formData.username && formData.password) {
-      console.log('后端连接失败，使用模拟登录')
-      
-      const mockUser = {
-        uid: 1,
-        username: formData.username,
-        email: formData.username.includes('@') ? formData.username : 'user@buaa.edu.cn',
-        role: 'student',
-        credit_score: 100,
-        coin: 500,
-        created_at: '2024-01-01'
-      }
-      
-      // 设置模拟token和用户信息
-      userStore.setToken('mock_token_' + Date.now())
-      userStore.setUserInfo(mockUser)
-      
-      ElMessage.warning('后端连接失败，使用模拟模式登录')
-      
-      // 获取重定向参数，默认跳转到个人中心
-      const redirect = route.query.redirect || '/profile'
-      
-      console.log('模拟登录成功，跳转到:', redirect)
-      router.push(redirect)
-    } else {
-      ElMessage.error('登录失败，请检查用户名和密码')
-    }
+    ElMessage.error('登录请求失败，请检查网络连接')
   }
 }
 
 const handleRegister = async () => {
   try {
     console.log('正在尝试注册...', formData.username)
-    
+
     const registerData = {
       username: formData.username,
       email: formData.email,
@@ -327,7 +301,7 @@ const handleRegister = async () => {
     // 调用真实的注册API
     const response = await userApi.register(registerData)
     console.log('注册API响应:', response)
-    
+
     if (response && response.status === 'success') {
       ElMessage.success('注册成功，请登录')
       isLogin.value = true
@@ -336,14 +310,14 @@ const handleRegister = async () => {
     } else {
       throw new Error('注册响应格式错误')
     }
-    
+
   } catch (error) {
     console.error('注册失败:', error)
-    
+
     // 开发阶段：如果API失败，使用模拟注册
     if (formData.username && formData.email && formData.password) {
       console.log('API注册失败，使用模拟注册')
-      
+
       ElMessage.success('注册成功（模拟），请登录')
       isLogin.value = true
       formData.password = ''
@@ -579,19 +553,19 @@ const loginWithQQ = () => {
   .login-page {
     padding: 16px;
   }
-  
+
   .login-container {
     max-width: 100%;
   }
-  
+
   .logo h1 {
     font-size: 1.5rem;
   }
-  
+
   .social-buttons {
     flex-direction: column;
   }
-  
+
   .footer-links {
     flex-direction: column;
     gap: 12px;

@@ -52,6 +52,73 @@ export const userApi = {
       url: `/users/${uid}/credit/`,
       method: 'get'
     })
+  },
+
+  // 修改密码
+  changePassword(uid, data) {
+    return request({
+      url: `/users/${uid}/change-password/`,
+      method: 'post',
+      data
+    })
+  },
+
+  // 更新隐私设置
+  updatePrivacy(uid, data) {
+    return request({
+      url: `/users/${uid}/privacy/`,
+      method: 'post',
+      data
+    })
+  },
+
+  // 获取最近消息
+  getRecentMessages(uid) {
+    return request({
+      url: '/messages/recent/',
+      method: 'get',
+      params: { uid }
+    }).catch(error => {
+      console.warn('getRecentMessages API unavailable, returning empty:', error)
+      return { status: 'success', data: [] }
+    })
+  },
+
+  // 获取交易记录
+  getTransactions(uid) {
+    // 后端可能未实现 /transactions/，使用可降级策略返回空数组以避免前端抛错
+    return request({
+      url: '/transactions/',
+      method: 'get',
+      params: { uid }
+    }).catch(error => {
+      console.warn('getTransactions API unavailable, returning empty:', error)
+      return { status: 'success', data: [] }
+    })
+  }
+
+  // 从 orders 派生的交易流水（后端 credits.views.list_transactions 映射到 /api/transactions/transactions/）
+  ,getTransactionsFromOrders(uid, params = {}) {
+    return request({
+      url: '/transactions/transactions/',
+      method: 'get',
+      params: { uid, ...params }
+    }).catch(error => {
+      console.warn('getTransactionsFromOrders API unavailable, returning empty:', error)
+      return { status: 'success', data: [], summary: {}, count: 0 }
+    })
+  }
+
+  // 获取用户信用记录（credits.get_user_credit_logs 映射到 /api/transactions/user/:uid/ ）
+  ,getCreditLogs(uid, params = {}) {
+    return request({
+      url: `/transactions/user/${uid}/`,
+      method: 'get',
+      params: { ...params }
+    }).catch(error => {
+      console.warn('getCreditLogs API unavailable, returning empty:', error)
+      return { status: 'success', data: [], count: 0 }
+    })
   }
 }
 
@@ -66,16 +133,23 @@ export const itemApi = {
     })
   },
 
-  // 获取物品统计信息（mock实现，后端可对接 /items/stats/）
+  // 获取物品统计信息
+  // 后端实现：GET /api/statistics/
   getStats() {
-    // mock: 返回Promise，实际应为API请求
-    return Promise.resolve({
-      items: 100,
-      users: 50,
-      orders: 200
+    return request({
+      url: '/api/statistics/',
+      method: 'get'
+    }).catch(error => {
+      console.warn('统计数据API不可用，返回空数据:', error)
+      return {
+        status: 'success',
+        data: {
+          items: 0,
+          users: 0,
+          orders: 0
+        }
+      }
     })
-    // 若后端已实现：
-    // return request({ url: '/items/stats/', method: 'get' })
   },
 
   // 获取物品详情
@@ -128,6 +202,42 @@ export const itemApi = {
       method: 'get',
       params
     })
+  },
+
+  // 获取收藏列表
+  getFavorites(uid, params = {}) {
+    return request({
+      url: '/items/favorites/',
+      method: 'get',
+      params: { uid, ...params }
+    })
+  },
+
+  // 添加收藏
+  addFavorite(iid, uid) {
+    return request({
+      url: `/items/favorites/${iid}/add/`,
+      method: 'post',
+      data: { uid }
+    })
+  },
+
+  // 移除收藏
+  removeFavorite(iid, uid) {
+    return request({
+      url: `/items/favorites/${iid}/remove/`,
+      method: 'delete',
+      data: { uid }
+    })
+  },
+
+  // 检查是否已收藏
+  checkFavorite(iid, uid) {
+    return request({
+      url: `/items/favorites/${iid}/check/`,
+      method: 'get',
+      params: { uid }
+    })
   }
 }
 
@@ -136,7 +246,7 @@ export const categoryApi = {
   // 获取分类列表
   getCategories(params = {}) {
     return request({
-      url: '/test/categories/',  // 使用测试API
+      url: '/categories/',  // 使用真实API
       method: 'get',
       params
     })
@@ -153,10 +263,19 @@ export const categoryApi = {
 
 // 消息相关 API
 export const messageApi = {
+  // 获取当前用户的所有对话列表
+  getConversations(user_uid, params = {}) {
+    return request({
+      url: `/messages/conversations/`,
+      method: 'get',
+      params: { user_uid, ...params }
+    })
+  },
+
   // 发送消息
   sendMessage(data) {
     return request({
-      url: '/test/messages/send/',
+      url: '/messages/send/',
       method: 'post',
       data
     })
@@ -165,31 +284,48 @@ export const messageApi = {
   // 获取对话历史
   getConversation(user1_uid, user2_uid, params = {}) {
     return request({
-      url: '/test/messages/conversation/',
+      url: `/messages/conversation/`,
       method: 'get',
-      params: {
-        user1_uid,
-        user2_uid,
-        ...params
-      }
+      params: { user1_uid, user2_uid, ...params }
     })
   },
 
   // 获取未读消息数量
   getUnreadCount(user_uid) {
     return request({
-      url: '/test/messages/unread-count/',
+      url: `/messages/unread-count/`,
       method: 'get',
       params: { user_uid }
     })
   },
 
   // 标记消息为已读
-  markAsRead(mid) {
+  markAsRead(sender_uid, receiver_uid) {
     return request({
-      url: '/test/messages/mark-read/',
+      url: `/messages/mark-read/`,
       method: 'post',
-      data: { mid }
+      data: { sender_uid, receiver_uid }
+    })
+  },
+
+  // 将当前用户收到的所有消息标为已读
+  markAllRead(receiver_uid) {
+    return request({
+      url: `/messages/mark-all-read/`,
+      method: 'post',
+      data: { receiver_uid }
+    }).catch(error => {
+      console.warn('markAllRead failed:', error)
+      return { status: 'error' }
+    })
+  },
+
+  // 发送物品咨询消息
+  sendItemInquiry(data) {
+    return request({
+      url: '/messages/inquiry/',
+      method: 'post',
+      data
     })
   }
 }
@@ -208,25 +344,66 @@ export const reviewApi = {
   // 创建评价
   createReview(data) {
     return request({
-      url: '/reviews/',
+      url: '/reviews/create/',
       method: 'post',
       data
     })
   },
 
-  // 获取订单评价
-  getOrderReview(oid) {
+  // 根据订单ID获取评价
+  getReviewByOrder(oid) {
     return request({
       url: `/reviews/order/${oid}/`,
       method: 'get'
     })
   },
 
-  // 获取用户评价统计
+  // 获取用户评价列表
+  getUserReviews(uid, params = {}) {
+    return request({
+      url: `/reviews/user/${uid}/`,
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取物品评价列表
+  getItemReviews(item_id, params = {}) {
+    return request({
+      url: `/reviews/item/${item_id}/`,
+      method: 'get',
+      params
+    }).catch(error => {
+      // 如果后端返回 404（暂无评论），前端不应将其视为错误，返回空数组以便页面正常显示
+      if (error && error.response && error.response.status === 404) {
+        return { status: 'success', data: [] }
+      }
+      return Promise.reject(error)
+    })
+  },
+
+  // 获取用户评分统计
   getUserRatingStats(uid) {
     return request({
       url: `/reviews/user/${uid}/statistics/`,
       method: 'get'
+    })
+  },
+
+  // 获取物品评分统计
+  getItemRatingStats(item_id) {
+    return request({
+      url: `/reviews/item/${item_id}/statistics/`,
+      method: 'get'
+    })
+  },
+
+  // 检查是否可以评价订单
+  checkCanReview(oid, reviewer_uid) {
+    return request({
+      url: `/reviews/check/${oid}/`,
+      method: 'get',
+      params: { reviewer_uid }
     })
   }
 }
@@ -291,7 +468,7 @@ export const orderApi = {
     return request({
       url: `/orders/${oid}/status/`,
       method: 'post',
-      data: { 
+      data: {
         action: 'complete',
         penalty_amount: data.penalty_amount || 0
       }
@@ -303,9 +480,9 @@ export const orderApi = {
     return request({
       url: `/orders/${oid}/status/`,
       method: 'post',
-      data: { 
+      data: {
         action: 'cancel',
-        reason 
+        reason
       }
     })
   },
@@ -317,6 +494,32 @@ export const orderApi = {
       method: 'post',
       data
     })
+  },
+
+  // 支付订单
+  payOrder(oid, paymentData = {}) {
+    return request({
+      url: `/orders/${oid}/pay/`,
+      method: 'post',
+      data: paymentData
+    })
+  },
+
+  // 获取支付信息
+  getPaymentInfo(oid) {
+    return request({
+      url: `/orders/${oid}/payment-info/`,
+      method: 'get'
+    })
+  },
+
+  // 退款操作
+  refundOrder(oid, reason = '') {
+    return request({
+      url: `/orders/${oid}/refund/`,
+      method: 'post',
+      data: { reason }
+    })
   }
 }
 
@@ -326,7 +529,7 @@ export const uploadApi = {
   uploadImage(file, onProgress) {
     const formData = new FormData()
     formData.append('image', file)
-    
+
     return request({
       url: '/upload/image/',
       method: 'post',

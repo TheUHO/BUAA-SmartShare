@@ -4,6 +4,7 @@ from django.views.decorators.csrf import csrf_exempt
 import json
 
 from . import db as user_db
+import json
 
 # Create your views here.
 
@@ -52,6 +53,76 @@ def create_user_view(request):
 
 @csrf_exempt
 def update_user_view(request, uid):
+	"""更新用户信息"""
+	if request.method != 'PUT':
+		return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+	try:
+		payload = json.loads(request.body.decode('utf-8'))
+	except Exception as e:
+		return JsonResponse({'status': 'error', 'message': f'Invalid JSON: {str(e)}'}, status=400)
+
+	try:
+		uid = int(uid)
+		# 获取用户是否存在
+		user = user_db.get_user_by_id(uid)
+		if not user:
+			return JsonResponse({'status': 'error', 'message': 'User not found'}, status=404)
+
+		# 准备更新数据（只允许更新特定字段）
+		allowed_fields = {'username', 'email', 'phone', 'avatar_url', 'coin', 'credit_score'}
+		updates = {}
+		for key, value in payload.items():
+			if key in allowed_fields:
+				updates[key] = value
+
+		if not updates:
+			return JsonResponse({'status': 'error', 'message': 'No valid fields to update'}, status=400)
+
+		# 执行更新
+		success = user_db.update_user(uid, updates)
+
+		if success:
+			# 返回更新后的用户信息
+			updated_user = user_db.get_user_by_id(uid)
+			return JsonResponse({
+				'status': 'success',
+				'message': '用户信息更新成功',
+				'data': updated_user
+			})
+		else:
+			return JsonResponse({'status': 'error', 'message': 'Update failed'}, status=500)
+
+	except ValueError as e:
+		return JsonResponse({'status': 'error', 'message': f'Invalid user ID: {str(e)}'}, status=400)
+	except Exception as e:
+		return JsonResponse({'status': 'error', 'message': f'Update failed: {str(e)}'}, status=500)
+
+
+@csrf_exempt
+def delete_user_view(request, uid):
+	"""删除用户"""
+	if request.method != 'DELETE':
+		return JsonResponse({'error': 'Method not allowed'}, status=405)
+	try:
+		uid = int(uid)
+		user = user_db.get_user_by_id(uid)
+		if not user:
+			return JsonResponse({'error': 'User not found'}, status=404)
+
+		success = user_db.delete_user(uid)
+		if success:
+			return JsonResponse({'status': 'success', 'message': 'User deleted'})
+		else:
+			return JsonResponse({'status': 'error', 'message': 'Delete failed'}, status=500)
+
+	except ValueError:
+		return JsonResponse({'error': 'Invalid user ID'}, status=400)
+	except Exception as e:
+		return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+@csrf_exempt
+def update_user_view(request, uid):
 	if request.method not in ('PUT', 'PATCH'):
 		return JsonResponse({'error': 'Method not allowed'}, status=405)
 	try:
@@ -72,3 +143,37 @@ def delete_user_view(request, uid):
 	if success:
 		return JsonResponse({'status': 'deleted'})
 	return JsonResponse({'error': 'Delete failed'}, status=500)
+
+
+@csrf_exempt
+def update_privacy_view(request, uid):
+	"""更新用户隐私设置，POST /users/<uid>/privacy/"""
+	if request.method != 'POST':
+		return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+	try:
+		payload = json.loads(request.body.decode('utf-8'))
+	except Exception:
+		return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
+
+	try:
+		uid = int(uid)
+		user = user_db.get_user_by_id(uid)
+		if not user:
+			return JsonResponse({'status': 'error', 'message': 'User not found'}, status=404)
+
+		# 只接受特定隐私字段
+		allowed = {'allowViewItems', 'allowMessage', 'showRating'}
+		privacy = {k: bool(v) for k, v in payload.items() if k in allowed}
+
+		if not privacy:
+			return JsonResponse({'status': 'error', 'message': 'No valid privacy fields'}, status=400)
+
+		success = user_db.update_privacy(uid, privacy)
+		if success:
+			return JsonResponse({'status': 'success', 'message': '隐私设置已保存', 'data': privacy})
+		return JsonResponse({'status': 'error', 'message': '保存隐私设置失败'}, status=500)
+
+	except ValueError:
+		return JsonResponse({'status': 'error', 'message': 'Invalid user ID'}, status=400)
+	except Exception as e:
+		return JsonResponse({'status': 'error', 'message': f'保存失败: {str(e)}'}, status=500)

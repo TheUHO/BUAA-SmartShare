@@ -45,9 +45,9 @@ export const useUserStore = defineStore('user', {
           },
           body: JSON.stringify(credentials)
         })
-        
+
         const data = await response.json()
-        
+
         if (data.status === 'success') {
           this.setToken(data.token)
           this.setUserInfo(data.user)
@@ -71,6 +71,13 @@ export const useUserStore = defineStore('user', {
     updateUserInfo(updates) {
       if (this.userInfo) {
         this.userInfo = { ...this.userInfo, ...updates }
+      }
+    },
+
+    // 更新用户货币余额
+    updateUserCoin(newCoin) {
+      if (this.userInfo) {
+        this.userInfo.coin = newCoin
       }
     }
   },

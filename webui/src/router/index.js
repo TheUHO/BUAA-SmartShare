@@ -53,6 +53,15 @@ const routes = [
         }
       },
       {
+        path: '/orders/:oid/pay',
+        name: 'OrderPay',
+        component: () => import('@/views/Orders/Pay.vue'),
+        meta: {
+          title: '订单支付',
+          hidden: true
+        }
+      },
+      {
         path: '/test-upload',
         name: 'TestUpload',
         component: () => import('@/views/TestUpload.vue'),
@@ -156,7 +165,7 @@ router.beforeEach((to, from, next) => {
   if (to.meta.title) {
     document.title = `${to.meta.title} - 智享北航`
   }
-  
+
   // 这里可以添加权限验证逻辑
   next()
 })

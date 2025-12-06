@@ -7,6 +7,9 @@ PyMySQL==1.1.2
 Django==4.2.25
 djangorestframework==3.14.0
 django-cors-headers==4.3.1
+channels==4.0.0
+channels-redis==4.1.0
+daphne==4.0.0
 
 # 数据库ORM和工具
 sqlparse==0.5.3

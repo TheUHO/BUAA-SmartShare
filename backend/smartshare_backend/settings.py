@@ -49,6 +49,8 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 # Application definition
 
 INSTALLED_APPS = [
+    'daphne',  # Django Channels ASGI server
+    'channels',  # WebSocket支持
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -60,7 +62,7 @@ INSTALLED_APPS = [
     'rest_framework',  # DRF框架（如果需要的话）
     # 智享北航核心应用 - 8个实体对应的应用
     'users',
-    'items', 
+    'items',
     'categories',
     'orders',
     'credits',
@@ -69,6 +71,15 @@ INSTALLED_APPS = [
     'arbitrations',
     'upload',  # 文件上传应用
 ]
+
+# Channels 配置
+ASGI_APPLICATION = 'smartshare_backend.asgi.application'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer'
+    }
+}
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # CORS中间件必须放在最前面

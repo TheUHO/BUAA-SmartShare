@@ -232,7 +232,7 @@ const loadItemData = async (iid) => {
   try {
     const response = await itemApi.getItemById(iid)
     const item = response.data
-    
+
     // 填充表单数据
     formData.name = item.title || ''
     formData.category = item.cid || null
@@ -246,17 +246,17 @@ const loadItemData = async (iid) => {
     formData.maxDays = 30
     formData.deliveryMethods = ['face_to_face']
     formData.notes = ''
-    
+
     // 处理图片
     if (item.image_urls && item.image_urls.length > 0) {
-      formData.image = typeof item.image_urls === 'string' 
-        ? JSON.parse(item.image_urls)[0] 
+      formData.image = typeof item.image_urls === 'string'
+        ? JSON.parse(item.image_urls)[0]
         : item.image_urls[0]
     }
-    
+
     // 编辑模式不需要重新同意条款
     formData.agreeTerms = true
-    
+
     ElMessage.success('物品信息加载成功')
   } catch (error) {
     console.error('加载物品信息失败:', error)
@@ -330,15 +330,15 @@ const rules = {
     { required: true, message: '请上传物品图片', trigger: 'change' }
   ],
   agreeTerms: [
-    { 
+    {
       validator: (rule, value, callback) => {
         if (!value) {
           callback(new Error('请同意发布协议和服务条款'))
         } else {
           callback()
         }
-      }, 
-      trigger: 'change' 
+      },
+      trigger: 'change'
     }
   ]
 }
@@ -362,15 +362,15 @@ const beforeImageUpload = (file) => {
 // 自定义上传处理
 const handleImageUpload = async (options) => {
   const { file } = options
-  
+
   try {
     imageUploading.value = true
     imageUploadProgress.value = 0
-    
+
     const response = await uploadApi.uploadImage(file, (progress) => {
       imageUploadProgress.value = Math.round(progress * 100)
     })
-    
+
     formData.image = response.data.url
     ElMessage.success('图片上传成功!')
   } catch (error) {
@@ -393,7 +393,7 @@ const handleSubmit = async () => {
 
   try {
     await formRef.value.validate()
-    
+
     if (!formData.agreeTerms) {
       ElMessage.warning('请先同意发布协议和服务条款')
       return
@@ -453,7 +453,10 @@ const handleSubmit = async () => {
       ElMessage.success('物品发布成功！')
     }
 
-    router.push('/profile?tab=items')
+    // 延迟跳转，让用户看到成功消息
+    setTimeout(() => {
+      router.push('/profile?tab=items')
+    }, 500)
 
   } catch (error) {
     if (error === 'cancel') {

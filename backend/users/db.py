@@ -1,5 +1,6 @@
 from typing import Optional, Dict, Any, List
 from smartshare_backend.db_manager import get_db_manager
+import json
 
 
 def create_user(username: str, email: str, password_hash: str, role: str = 'student',
@@ -54,6 +55,35 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
     return result > 0
 
 
+def update_privacy(uid: int, privacy: Dict[str, Any]) -> bool:
+    """
+    更新用户隐私设置，存储为 users.privacy_settings JSON 列。
+    如果列不存在则尝试添加列（需要 ALTER 权限）。
+    返回是否更新成功。
+    """
+    db = get_db_manager()
+    try:
+        sql = "UPDATE users SET privacy_settings = %s WHERE uid = %s"
+        params = (json.dumps(privacy, ensure_ascii=False), uid)
+        result = db.execute_update(sql, params)
+        return result > 0
+    except Exception as e:
+        # 如果是因为列不存在，尝试添加列后重试
+        err_msg = str(e)
+        if 'Unknown column' in err_msg or '列' in err_msg:
+            try:
+                alter_sql = "ALTER TABLE users ADD COLUMN privacy_settings JSON"
+                db.execute_update(alter_sql)
+                # 重试更新
+                result = db.execute_update(sql, params)
+                return result > 0
+            except Exception as e2:
+                print(f"添加 privacy_settings 列失败: {e2}")
+                return False
+        print(f"更新隐私设置失败: {e}")
+        return False
+
+
 def delete_user(uid: int) -> bool:
     db = get_db_manager()
     sql = "DELETE FROM users WHERE uid = %s"
@@ -74,19 +104,19 @@ def verify_user_credentials(identifier: str, password: str) -> Optional[Dict[str
     user = get_user_by_username_or_email(identifier)
     if not user:
         return None
-    
+
     # 简单的密码验证（实际项目中应该使用哈希验证）
     # 这里为了测试，我们允许一些默认密码
     stored_password = user.get('password_hash', '')
-    
+
     # 测试密码验证逻辑
     if (password == '123456' or  # 默认测试密码
         password == 'admin' and user['username'] == 'admin' or  # 管理员密码
         stored_password == password):  # 直接匹配（不安全，仅用于开发）
-        
+
         # 移除密码字段，返回用户信息
         user_info = user.copy()
         user_info.pop('password_hash', None)
         return user_info
-    
+
     return None

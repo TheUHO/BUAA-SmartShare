@@ -8,12 +8,13 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 
-def create_order(iid: int, renter_uid: int, start_time: datetime, 
-                end_time: datetime, daily_rent: Decimal, deposit: Decimal, 
-                total_rent: Decimal, remark: str = None) -> Optional[int]:
+def create_order(iid: int, renter_uid: int, start_time: datetime,
+                end_time: datetime, daily_rent: Decimal, deposit: Decimal,
+                total_rent: Decimal, remark: str = None, owner_uid: int = None) -> Optional[int]:
     """
-    创建新订单（符合3NF，不冗余存储owner_uid）
-    
+    创建新订单（符合3NF，不冗余存储owner_uid）。
+    为兼容前端/视图层可能传入的 `owner_uid` 参数，本函数接受该参数但不在 orders 表中冗余存储。
+
     Args:
         iid: 物品ID
         renter_uid: 租客用户ID
@@ -23,24 +24,24 @@ def create_order(iid: int, renter_uid: int, start_time: datetime,
         deposit: 押金
         total_rent: 总租金
         remark: 订单备注
-    
+
     Returns:
         新创建订单的ID，失败返回None
     """
     try:
         sql = """
-        INSERT INTO orders (iid, renter_uid, start_time, end_time, 
+        INSERT INTO orders (iid, renter_uid, start_time, end_time,
                            daily_rent, deposit, total_rent, remark)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """
-        
+
         result = db_manager.execute_insert(sql, (
             iid, renter_uid, start_time, end_time,
             daily_rent, deposit, total_rent, remark
         ))
-        
+
         return result
-        
+
     except Exception as e:
         print(f"创建订单失败: {e}")
         return None
@@ -49,17 +50,18 @@ def create_order(iid: int, renter_uid: int, start_time: datetime,
 def get_order_by_id(oid: int) -> Optional[Dict[str, Any]]:
     """
     根据ID获取订单信息
-    
+
     Args:
         oid: 订单ID
-    
+
     Returns:
         订单信息字典，未找到返回None
     """
     try:
+
         sql = """
-        SELECT o.*, 
-               i.title as item_title, i.campus as item_campus,
+        SELECT o.*,
+               i.title as item_title, i.campus as item_campus, i.owner_uid as owner_uid,
                r.username as renter_name, r.phone as renter_phone,
                ow.username as owner_name, ow.phone as owner_phone
         FROM orders o
@@ -68,14 +70,14 @@ def get_order_by_id(oid: int) -> Optional[Dict[str, Any]]:
         LEFT JOIN users ow ON i.owner_uid = ow.uid
         WHERE o.oid = %s
         """
-        
+
         result = db_manager.execute_query(sql, (oid,))
-        
+
         if result and len(result) > 0:
             return result[0]
-        
+
         return None
-        
+
     except Exception as e:
         print(f"获取订单失败: {e}")
         return None
@@ -84,7 +86,7 @@ def get_order_by_id(oid: int) -> Optional[Dict[str, Any]]:
 def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
     """
     获取订单列表
-    
+
     Args:
         limit: 限制条数
         offset: 偏移量
@@ -95,7 +97,7 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
             - status: 订单状态
             - start_date: 开始日期（筛选时间范围）
             - end_date: 结束日期
-    
+
     Returns:
         订单列表
     """
@@ -103,38 +105,38 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         # 构建WHERE条件
         where_conditions = []
         params = []
-        
+
         if filters:
             if filters.get('renter_uid'):
                 where_conditions.append("o.renter_uid = %s")
                 params.append(filters['renter_uid'])
-            
+
             if filters.get('owner_uid'):
                 where_conditions.append("i.owner_uid = %s")
                 params.append(filters['owner_uid'])
-            
+
             if filters.get('iid'):
                 where_conditions.append("o.iid = %s")
                 params.append(filters['iid'])
-            
+
             if filters.get('status'):
                 where_conditions.append("o.status = %s")
                 params.append(filters['status'])
-            
+
             if filters.get('start_date'):
                 where_conditions.append("o.start_time >= %s")
                 params.append(filters['start_date'])
-            
+
             if filters.get('end_date'):
                 where_conditions.append("o.end_time <= %s")
                 params.append(filters['end_date'])
-        
+
         where_clause = ""
         if where_conditions:
             where_clause = "WHERE " + " AND ".join(where_conditions)
-        
+
         sql = f"""
-        SELECT o.*, 
+        SELECT o.*,
                i.title as item_title, i.campus as item_campus, i.owner_uid as owner_uid,
                r.username as renter_name,
                ow.username as owner_name
@@ -146,12 +148,12 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         ORDER BY o.created_at DESC
         LIMIT %s OFFSET %s
         """
-        
+
         params.extend([limit, offset])
         result = db_manager.execute_query(sql, params)
-        
+
         return result
-        
+
     except Exception as e:
         print(f"获取订单列表失败: {e}")
         return []
@@ -160,55 +162,55 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
 def update_order(oid: int, updates: Dict[str, Any]) -> bool:
     """
     更新订单信息
-    
+
     Args:
         oid: 订单ID
         updates: 更新数据字典
-    
+
     Returns:
         是否更新成功
     """
     try:
         if not updates:
             return False
-        
+
         # 构建SET子句
         set_clauses = []
         params = []
-        
-        allowed_fields = ['status', 'actual_return_time', 'final_total_amount', 
+
+        allowed_fields = ['status', 'actual_return_time', 'final_total_amount',
                          'penalty_amount', 'remark']
-        
+
         for field, value in updates.items():
             if field in allowed_fields:
                 set_clauses.append(f"{field} = %s")
                 params.append(value)
-        
+
         if not set_clauses:
             return False
-        
+
         sql = f"UPDATE orders SET {', '.join(set_clauses)} WHERE oid = %s"
         params.append(oid)
-        
+
         result = db_manager.execute_update(sql, params)
         return result and result > 0
-        
+
     except Exception as e:
         print(f"更新订单失败: {e}")
         return False
 
 
-def check_time_conflict(iid: int, start_time: datetime, end_time: datetime, 
+def check_time_conflict(iid: int, start_time: datetime, end_time: datetime,
                        exclude_oid: int = None) -> bool:
     """
     检查时间冲突
-    
+
     Args:
         iid: 物品ID
         start_time: 开始时间
         end_time: 结束时间
         exclude_oid: 排除的订单ID（用于更新时）
-    
+
     Returns:
         是否存在冲突（True表示冲突）
     """
@@ -220,20 +222,20 @@ def check_time_conflict(iid: int, start_time: datetime, end_time: datetime,
         AND status NOT IN ('cancelled')
         AND NOT (end_time <= %s OR start_time >= %s)
         """
-        
+
         params = [iid, start_time, end_time]
-        
+
         if exclude_oid:
             sql += " AND oid != %s"
             params.append(exclude_oid)
-        
+
         result = db_manager.execute_query(sql, params)
-        
+
         if result and len(result) > 0:
             return result[0]['conflict_count'] > 0
-        
+
         return False
-        
+
     except Exception as e:
         print(f"检查时间冲突失败: {e}")
         return True  # 出错时认为有冲突，更安全
@@ -242,28 +244,28 @@ def check_time_conflict(iid: int, start_time: datetime, end_time: datetime,
 def get_orders_by_user(uid: int, role: str = 'renter', limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
     """
     根据用户获取订单列表
-    
+
     Args:
         uid: 用户ID
         role: 角色（renter租客 或 owner物主）
         limit: 限制条数
         offset: 偏移量
-    
+
     Returns:
         订单列表
     """
     # 通过items表获取owner_uid
-    filter_field = 'renter_uid' if role == 'renter' else 'i.owner_uid'
+    filter_field = 'renter_uid' if role == 'renter' else 'owner_uid'
     return list_orders(limit=limit, offset=offset, filters={filter_field: uid})
 
 
 def cancel_order(oid: int) -> bool:
     """
     取消订单
-    
+
     Args:
         oid: 订单ID
-    
+
     Returns:
         是否取消成功
     """
@@ -273,10 +275,10 @@ def cancel_order(oid: int) -> bool:
 def confirm_order(oid: int) -> bool:
     """
     确认订单
-    
+
     Args:
         oid: 订单ID
-    
+
     Returns:
         是否确认成功
     """
@@ -286,43 +288,43 @@ def confirm_order(oid: int) -> bool:
 def start_order(oid: int) -> bool:
     """
     开始租赁
-    
+
     Args:
         oid: 订单ID
-    
+
     Returns:
         是否开始成功
     """
     return update_order(oid, {'status': 'in_progress'})
 
 
-def complete_order(oid: int, actual_return_time: datetime = None, 
+def complete_order(oid: int, actual_return_time: datetime = None,
                   penalty_amount: float = 0.0) -> bool:
     """
     完成订单
-    
+
     Args:
         oid: 订单ID
         actual_return_time: 实际归还时间
         penalty_amount: 罚款金额
-    
+
     Returns:
         是否完成成功
     """
     if actual_return_time is None:
         actual_return_time = datetime.now()
-    
+
     updates = {
         'status': 'completed',
         'actual_return_time': actual_return_time,
         'penalty_amount': penalty_amount
     }
-    
+
     # 如果有罚款，需要计算最终金额
     if penalty_amount > 0:
         order = get_order_by_id(oid)
         if order:
             total_amount = order['total_rent'] + order['deposit'] + penalty_amount
             updates['final_total_amount'] = total_amount
-    
+
     return update_order(oid, updates)

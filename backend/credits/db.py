@@ -12,7 +12,7 @@ def create_credit_log(uid: int, log_type: str, amount: int, reason: str,
                      before_score: int = None, after_score: int = None) -> Optional[int]:
     """
     创建信用变动记录
-    
+
     Args:
         uid: 用户ID
         log_type: 变动类型 ('penalty', 'reward', 'adjustment', 'initial')
@@ -22,7 +22,7 @@ def create_credit_log(uid: int, log_type: str, amount: int, reason: str,
         admin_uid: 操作管理员ID
         before_score: 变动前积分
         after_score: 变动后积分
-    
+
     Returns:
         新创建记录的ID，失败返回None
     """
@@ -32,25 +32,25 @@ def create_credit_log(uid: int, log_type: str, amount: int, reason: str,
             current_score = get_user_current_credit_score(uid)
             before_score = current_score
             after_score = current_score + amount
-        
+
         sql = """
-        INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid, 
+        INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid,
                                 before_score, after_score)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """
-        
+
         result = db_manager.execute_update(sql, (
-            uid, log_type, amount, reason, related_oid, admin_uid, 
+            uid, log_type, amount, reason, related_oid, admin_uid,
             before_score, after_score
         ))
-        
+
         if result and result.get('rowcount', 0) > 0:
             # 更新用户信用分数
             update_user_credit_score(uid, after_score)
             return result.get('lastrowid')
-        
+
         return None
-        
+
     except Exception as e:
         print(f"创建信用记录失败: {e}")
         return None
@@ -59,10 +59,10 @@ def create_credit_log(uid: int, log_type: str, amount: int, reason: str,
 def get_credit_log_by_id(log_id: int) -> Optional[Dict[str, Any]]:
     """
     根据ID获取信用记录
-    
+
     Args:
         log_id: 记录ID
-    
+
     Returns:
         信用记录字典，未找到返回None
     """
@@ -76,14 +76,14 @@ def get_credit_log_by_id(log_id: int) -> Optional[Dict[str, Any]]:
         LEFT JOIN users admin ON cl.admin_uid = admin.uid
         WHERE cl.id = %s
         """
-        
+
         result = db_manager.execute_query(sql, (log_id,))
-        
+
         if result and len(result) > 0:
             return result[0]
-        
+
         return None
-        
+
     except Exception as e:
         print(f"获取信用记录失败: {e}")
         return None
@@ -92,7 +92,7 @@ def get_credit_log_by_id(log_id: int) -> Optional[Dict[str, Any]]:
 def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
     """
     获取信用记录列表
-    
+
     Args:
         limit: 限制条数
         offset: 偏移量
@@ -103,7 +103,7 @@ def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] =
             - admin_uid: 操作管理员ID
             - start_date: 开始日期
             - end_date: 结束日期
-    
+
     Returns:
         信用记录列表
     """
@@ -111,36 +111,36 @@ def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] =
         # 构建WHERE条件
         where_conditions = []
         params = []
-        
+
         if filters:
             if filters.get('uid'):
                 where_conditions.append("cl.uid = %s")
                 params.append(filters['uid'])
-            
+
             if filters.get('type'):
                 where_conditions.append("cl.type = %s")
                 params.append(filters['type'])
-            
+
             if filters.get('related_oid'):
                 where_conditions.append("cl.related_oid = %s")
                 params.append(filters['related_oid'])
-            
+
             if filters.get('admin_uid'):
                 where_conditions.append("cl.admin_uid = %s")
                 params.append(filters['admin_uid'])
-            
+
             if filters.get('start_date'):
                 where_conditions.append("cl.created_at >= %s")
                 params.append(filters['start_date'])
-            
+
             if filters.get('end_date'):
                 where_conditions.append("cl.created_at <= %s")
                 params.append(filters['end_date'])
-        
+
         where_clause = ""
         if where_conditions:
             where_clause = "WHERE " + " AND ".join(where_conditions)
-        
+
         sql = f"""
         SELECT cl.*, u.username, o.oid as order_number,
                admin.username as admin_name
@@ -152,12 +152,12 @@ def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] =
         ORDER BY cl.created_at DESC
         LIMIT %s OFFSET %s
         """
-        
+
         params.extend([limit, offset])
         result = db_manager.execute_query(sql, params)
-        
+
         return result
-        
+
     except Exception as e:
         print(f"获取信用记录列表失败: {e}")
         return []
@@ -166,12 +166,12 @@ def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] =
 def get_credit_logs_by_user(uid: int, limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
     """
     根据用户获取信用记录列表
-    
+
     Args:
         uid: 用户ID
         limit: 限制条数
         offset: 偏移量
-    
+
     Returns:
         信用记录列表
     """
@@ -181,12 +181,12 @@ def get_credit_logs_by_user(uid: int, limit: int = 20, offset: int = 0) -> List[
 def get_credit_logs_by_order(oid: int, limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
     """
     根据订单获取信用记录列表
-    
+
     Args:
         oid: 订单ID
         limit: 限制条数
         offset: 偏移量
-    
+
     Returns:
         信用记录列表
     """
@@ -196,22 +196,22 @@ def get_credit_logs_by_order(oid: int, limit: int = 20, offset: int = 0) -> List
 def get_user_current_credit_score(uid: int) -> int:
     """
     获取用户当前信用分数
-    
+
     Args:
         uid: 用户ID
-    
+
     Returns:
         当前信用分数
     """
     try:
         sql = "SELECT credit_score FROM users WHERE uid = %s"
         result = db_manager.execute_query(sql, (uid,))
-        
+
         if result and len(result) > 0:
             return result[0]['credit_score']
-        
+
         return 100  # 默认分数
-        
+
     except Exception as e:
         print(f"获取用户信用分数失败: {e}")
         return 100
@@ -220,22 +220,22 @@ def get_user_current_credit_score(uid: int) -> int:
 def update_user_credit_score(uid: int, new_score: int) -> bool:
     """
     更新用户信用分数
-    
+
     Args:
         uid: 用户ID
         new_score: 新的信用分数
-    
+
     Returns:
         是否更新成功
     """
     try:
         # 确保分数在合理范围内
         new_score = max(0, min(1000, new_score))
-        
+
         sql = "UPDATE users SET credit_score = %s WHERE uid = %s"
         result = db_manager.execute_update(sql, (new_score, uid))
         return result and result.get('rowcount', 0) > 0
-        
+
     except Exception as e:
         print(f"更新用户信用分数失败: {e}")
         return False
@@ -244,13 +244,13 @@ def update_user_credit_score(uid: int, new_score: int) -> bool:
 def add_penalty_for_order(uid: int, oid: int, penalty_amount: int, reason: str) -> Optional[int]:
     """
     为订单添加违约扣分
-    
+
     Args:
         uid: 用户ID
         oid: 订单ID
         penalty_amount: 扣分数量（正数）
         reason: 扣分原因
-    
+
     Returns:
         新创建记录的ID，失败返回None
     """
@@ -266,13 +266,13 @@ def add_penalty_for_order(uid: int, oid: int, penalty_amount: int, reason: str) 
 def add_reward_for_order(uid: int, oid: int, reward_amount: int, reason: str) -> Optional[int]:
     """
     为订单添加奖励加分
-    
+
     Args:
         uid: 用户ID
         oid: 订单ID
         reward_amount: 加分数量（正数）
         reason: 加分原因
-    
+
     Returns:
         新创建记录的ID，失败返回None
     """
@@ -288,13 +288,13 @@ def add_reward_for_order(uid: int, oid: int, reward_amount: int, reason: str) ->
 def admin_adjust_credit(uid: int, admin_uid: int, amount: int, reason: str) -> Optional[int]:
     """
     管理员调整用户信用分数
-    
+
     Args:
         uid: 用户ID
         admin_uid: 管理员ID
         amount: 调整数量（可正可负）
         reason: 调整原因
-    
+
     Returns:
         新创建记录的ID，失败返回None
     """
@@ -310,10 +310,10 @@ def admin_adjust_credit(uid: int, admin_uid: int, amount: int, reason: str) -> O
 def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
     """
     获取信用统计信息
-    
+
     Args:
         uid: 用户ID（可选，为None时获取全局统计）
-    
+
     Returns:
         统计信息字典
     """
@@ -321,7 +321,7 @@ def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
         if uid:
             # 用户个人统计
             sql = """
-            SELECT 
+            SELECT
                 COUNT(*) as total_logs,
                 SUM(CASE WHEN type = 'penalty' THEN 1 ELSE 0 END) as penalty_count,
                 SUM(CASE WHEN type = 'reward' THEN 1 ELSE 0 END) as reward_count,
@@ -329,14 +329,14 @@ def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
                 SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) as total_gained,
                 SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) as total_lost,
                 (SELECT credit_score FROM users WHERE uid = %s) as current_score
-            FROM credit_logs 
+            FROM credit_logs
             WHERE uid = %s
             """
             params = (uid, uid)
         else:
             # 全局统计
             sql = """
-            SELECT 
+            SELECT
                 COUNT(*) as total_logs,
                 SUM(CASE WHEN type = 'penalty' THEN 1 ELSE 0 END) as penalty_count,
                 SUM(CASE WHEN type = 'reward' THEN 1 ELSE 0 END) as reward_count,
@@ -347,14 +347,18 @@ def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
             FROM credit_logs
             """
             params = ()
-        
+
         result = db_manager.execute_query(sql, params)
-        
+
         if result and len(result) > 0:
             return result[0]
-        
+
         return {}
-        
+
     except Exception as e:
         print(f"获取信用统计失败: {e}")
         return {}
+
+
+# 交易流水将直接从 `orders` 表中派生，避免新增独立 transactions 表。
+# 相关汇总与列表功能由 views 层使用 orders.db 生成并返回。

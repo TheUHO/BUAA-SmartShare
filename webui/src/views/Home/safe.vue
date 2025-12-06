@@ -20,8 +20,8 @@
     <div class="categories-section">
       <h2>热门分类</h2>
       <div class="categories-grid">
-        <div 
-          v-for="category in displayCategories" 
+        <div
+          v-for="category in displayCategories"
           :key="category.id"
           class="category-card"
           @click="goToCategory(category.id)"
@@ -44,8 +44,8 @@
         </el-button>
       </div>
       <div class="items-grid">
-        <div 
-          v-for="item in latestItems" 
+        <div
+          v-for="item in latestItems"
           :key="item.iid"
           class="item-card"
           @click="goToItem(item.iid)"
@@ -82,8 +82,8 @@
         </el-button>
       </div>
       <div class="items-grid">
-        <div 
-          v-for="item in popularItems" 
+        <div
+          v-for="item in popularItems"
           :key="item.iid"
           class="item-card"
           @click="goToItem(item.iid)"
@@ -220,15 +220,25 @@ const loadData = async () => {
     // 加载真实的分类数据
     await appStore.loadCategories()
     console.log('分类数据加载完成')
-    
+
     // 🆕 调用真实的物品列表API
     console.log('正在加载物品列表...')
     const response = await itemApi.getItems({ limit: 8 })
     console.log('物品列表API响应:', response)
-    
-    if (response && response.data && response.data.data && response.data.data.length > 0) {
+
+
+
+    // 兼容多种返回格式 (直接数组、DRF分页results、或包装data)
+    let itemsData = [];
+    if (response && response.data) {
+      if (Array.isArray(response.data)) itemsData = response.data;
+      else if (Array.isArray(response.data.results)) itemsData = response.data.results;
+      else if (Array.isArray(response.data.data)) itemsData = response.data.data;
+    }
+
+    if (itemsData.length > 0) {
       // 处理真实API数据
-      const items = response.data.data.map(item => ({
+      const items = itemsData.map(item => ({
         iid: item.iid,
         iname: item.title, // API返回title字段
         rent_price: parseFloat(item.daily_rent), // API返回daily_rent字段
@@ -239,30 +249,22 @@ const loadData = async () => {
         view_count: item.view_count || 0,
         rent_count: item.rent_count || 0
       }))
-      
+
       latestItems.value = items
       popularItems.value = [...items] // 暂时使用相同数据
-      
-      console.log('✅ 首页物品列表加载成功（真实API数据）:', items.length, '个物品')
-      ElMessage.success(`✅ 首页加载成功，显示 ${items.length} 个真实物品`)
-      
+
+      console.log('首页物品列表加载:', items.length, '个物品')
+      ElMessage.success(`首页加载成功，显示 ${items.length} 个物品`)
+
     } else {
       throw new Error('API返回数据为空')
     }
-    
+
   } catch (error) {
-    console.log('❌ 加载首页数据失败，使用模拟数据:', error)
-    
-    // 如果API失败，使用备用模拟数据
-    latestItems.value = [
-      { iid: 1, iname: 'MacBook Pro 16寸', rent_price: 100, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
-      { iid: 2, iname: '索尼相机A7III', rent_price: 150, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
-      { iid: 3, iname: 'iPad Pro', rent_price: 80, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '数码产品', location: '北京航空航天大学', status: 'available' },
-      { iid: 4, iname: '戴森吹风机', rent_price: 30, images: ['/src/assets/images/item-placeholder.jpg'], category_name: '生活电器', location: '北京航空航天大学', status: 'available' }
-    ]
-    popularItems.value = [...latestItems.value]
-    
-    ElMessage.warning('⚠️ 使用模拟数据（API连接失败）')
+    console.log('❌ 加载首页数据失败:', error)
+    ElMessage.warning('加载首页数据失败')
+    latestItems.value = []
+    popularItems.value = []
   }
 }
 
@@ -503,34 +505,34 @@ onMounted(() => {
   .home-page {
     padding: 16px;
   }
-  
+
   .banner-content h3 {
     font-size: 1.8rem;
   }
-  
+
   .banner-content p {
     font-size: 1rem;
   }
-  
+
   .categories-grid {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 16px;
   }
-  
+
   .category-card {
     padding: 16px;
   }
-  
+
   .items-grid {
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 16px;
   }
-  
+
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 24px;
   }
-  
+
   .stat-number {
     font-size: 2rem;
   }

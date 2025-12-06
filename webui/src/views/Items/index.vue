@@ -17,7 +17,7 @@
           </template>
         </el-input>
       </div>
-      
+
       <div class="filter-controls">
         <!-- 分类筛选 -->
         <el-select
@@ -34,7 +34,7 @@
             :value="category.cid"
           />
         </el-select>
-        
+
         <!-- 价格区间 -->
         <el-select
           v-model="searchParams.priceRange"
@@ -48,7 +48,7 @@
           <el-option label="30-50元/天" value="30-50" />
           <el-option label="50元以上/天" value="50+" />
         </el-select>
-        
+
         <!-- 排序方式 -->
         <el-select
           v-model="searchParams.sort"
@@ -62,7 +62,7 @@
           <el-option label="热门程度" value="popularity" />
           <el-option label="评分最高" value="rating" />
         </el-select>
-        
+
         <!-- 状态筛选 -->
         <el-select
           v-model="searchParams.status"
@@ -88,7 +88,7 @@
           分类: {{ selectedCategory.cname }}
         </el-tag>
       </div>
-      
+
       <div class="view-controls">
         <el-radio-group v-model="viewMode" @change="handleViewModeChange">
           <el-radio-button value="grid">
@@ -105,8 +105,8 @@
     <div v-loading="loading" class="items-container">
       <!-- 网格视图 -->
       <div v-if="viewMode === 'grid'" class="items-grid">
-        <div 
-          v-for="item in items" 
+        <div
+          v-for="item in items"
           :key="item.iid"
           class="item-card"
           @click="goToItemDetail(item.iid)"
@@ -118,17 +118,17 @@
             </div>
             <div v-if="item.is_featured" class="featured-badge">推荐</div>
           </div>
-          
+
           <div class="item-info">
             <h4 class="item-title">{{ item.iname }}</h4>
             <p class="item-desc">{{ item.description }}</p>
-            
+
             <div class="item-details">
               <div class="item-price">
                 <span class="price">¥{{ item.rent_price }}</span>
                 <span class="unit">/天</span>
               </div>
-              
+
               <div class="item-meta">
                 <span class="rating" v-if="item.rating && typeof item.rating === 'number'">
                   <el-icon><Star /></el-icon>
@@ -140,31 +140,39 @@
                 </span>
               </div>
             </div>
-            
+
             <div class="item-stats">
               <span><el-icon><View /></el-icon> {{ item.view_count }}</span>
               <span><el-icon><ShoppingCart /></el-icon> {{ item.rent_count }}</span>
               <span class="owner">{{ item.owner_name }}</span>
             </div>
-            
+
             <div class="item-actions">
-              <el-button 
-                type="primary" 
-                size="small" 
+              <el-button
+                type="primary"
+                size="small"
                 @click.stop="rentItem(item)"
                 :disabled="item.status !== 'available'"
               >
                 {{ item.status === 'available' ? '立即租赁' : '已租出' }}
               </el-button>
+              <el-button
+                :type="favoriteIds.has(item.iid) ? 'danger' : 'default'"
+                size="small"
+                @click.stop="toggleFavorite(item, $event)"
+                :icon="Star"
+              >
+                {{ favoriteIds.has(item.iid) ? '已收藏' : '收藏' }}
+              </el-button>
             </div>
           </div>
         </div>
       </div>
-      
+
       <!-- 列表视图 -->
       <div v-else class="items-list">
-        <div 
-          v-for="item in items" 
+        <div
+          v-for="item in items"
           :key="item.iid"
           class="item-row"
           @click="goToItemDetail(item.iid)"
@@ -172,7 +180,7 @@
           <div class="row-image">
             <img :src="item.images?.[0] || '/placeholder-image.jpg'" :alt="item.iname" />
           </div>
-          
+
           <div class="row-content">
             <div class="row-header">
               <h4 class="item-title">{{ item.iname }}</h4>
@@ -180,9 +188,9 @@
                 {{ item.status === 'available' ? '可租赁' : '已租出' }}
               </div>
             </div>
-            
+
             <p class="item-desc">{{ item.description }}</p>
-            
+
             <div class="row-meta">
               <span class="category">{{ getCategoryName(item.category_id) }}</span>
               <span class="location">
@@ -191,7 +199,7 @@
               </span>
               <span class="owner">发布者: {{ item.owner_name }}</span>
             </div>
-            
+
             <div class="row-footer">
               <div class="price-info">
                 <span class="price">¥{{ item.rent_price }}/天</span>
@@ -200,30 +208,38 @@
                   {{ item.rating.toFixed(1) }}
                 </span>
               </div>
-              
+
               <div class="row-actions">
-                <el-button 
-                  type="primary" 
-                  size="small" 
+                <el-button
+                  type="primary"
+                  size="small"
                   @click.stop="rentItem(item)"
                   :disabled="item.status !== 'available'"
                 >
                   {{ item.status === 'available' ? '立即租赁' : '已租出' }}
                 </el-button>
-                <el-button 
-                  type="default" 
-                  size="small" 
+                <el-button
+                  type="default"
+                  size="small"
                   @click.stop="contactOwner(item)"
                   :icon="ChatDotRound"
                 >
                   联系出租方
+                </el-button>
+                <el-button
+                  :type="favoriteIds.has(item.iid) ? 'danger' : 'default'"
+                  size="small"
+                  @click.stop="toggleFavorite(item, $event)"
+                  :icon="Star"
+                >
+                  {{ favoriteIds.has(item.iid) ? '已收藏' : '收藏' }}
                 </el-button>
               </div>
             </div>
           </div>
         </div>
       </div>
-      
+
       <!-- 空状态 -->
       <div v-if="!loading && items.length === 0" class="empty-state">
         <el-empty description="没有找到符合条件的物品">
@@ -251,7 +267,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { 
+import {
   Search, Grid, List, Star, LocationInformation, View, ShoppingCart, ChatDotRound
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/store/app'
@@ -268,6 +284,7 @@ const loading = ref(false)
 const items = ref([])
 const categories = ref([])
 const viewMode = ref('grid')
+const favoriteIds = ref(new Set()) // 跟踪已收藏的物品ID
 
 // 搜索参数
 const searchParams = ref({
@@ -358,12 +375,12 @@ const rentItem = async (item) => {
     }).catch(() => {})
     return
   }
-  
+
   if (item.status !== 'available') {
     ElMessage.warning('该物品暂不可租赁')
     return
   }
-  
+
   // 跳转到物品详情页进行租赁
   router.push(`/items/${item.iid}`)
 }
@@ -398,13 +415,62 @@ const contactOwner = async (item) => {
   })
 }
 
+// 收藏相关方法
+const toggleFavorite = async (item, event) => {
+  event?.stopPropagation()
+
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    return
+  }
+
+  const uid = userStore.userInfo?.uid
+  if (!uid) {
+    ElMessage.error('无法获取用户信息，请重新登录')
+    return
+  }
+
+  try {
+    if (favoriteIds.value.has(item.iid)) {
+      // 已收藏，则移除
+      await itemApi.removeFavorite(item.iid, uid)
+      favoriteIds.value.delete(item.iid)
+      ElMessage.success('已取消收藏')
+    } else {
+      // 未收藏，则添加
+      await itemApi.addFavorite(item.iid, uid)
+      favoriteIds.value.add(item.iid)
+      ElMessage.success('已添加到收藏')
+    }
+  } catch (error) {
+    console.error('收藏操作失败:', error)
+    ElMessage.error('收藏操作失败，请稍后重试')
+  }
+}
+
+const loadFavorites = async () => {
+  if (!userStore.isLoggedIn) return
+
+  const uid = userStore.userInfo?.uid
+  if (!uid) return
+
+  try {
+    const response = await itemApi.getFavorites(uid)
+    if (response && response.status === 'success') {
+      favoriteIds.value = new Set((response.data || []).map(item => item.iid || item.id))
+    }
+  } catch (error) {
+    console.error('加载收藏列表失败:', error)
+  }
+}
+
 const loadItems = async () => {
   loading.value = true
   try {
     // 获取所有物品数据
     const response = await itemApi.getItems({})
     console.log('物品API响应:', response)
-    
+
     // 处理API响应数据格式
     let allItems = []
     if (response && response.data) {
@@ -414,43 +480,44 @@ const loadItems = async () => {
         iname: item.title,           // 标题映射
         rent_price: item.daily_rent, // 租金映射
         images: item.image_urls,     // 图片数组映射
-        category_id: item.cid        // 分类ID映射
+        category_id: item.cid,       // 分类ID映射
+        owner_avatar: item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_uid}`
       }))
     } else {
       allItems = response.items || []
     }
-    
+
     // 应用筛选条件
     let filteredItems = allItems
-    
+
     // 基础筛选：只显示可租赁和已租出的物品，过滤掉下架和已删除的物品
-    filteredItems = filteredItems.filter(item => 
+    filteredItems = filteredItems.filter(item =>
       item.status === 'available' || item.status === 'rented'
     )
-    
+
     // 关键词搜索
     if (searchParams.value.keyword) {
       const keyword = searchParams.value.keyword.toLowerCase()
-      filteredItems = filteredItems.filter(item => 
+      filteredItems = filteredItems.filter(item =>
         item.iname.toLowerCase().includes(keyword) ||
         item.description?.toLowerCase().includes(keyword)
       )
     }
-    
+
     // 分类筛选
     if (searchParams.value.category) {
-      filteredItems = filteredItems.filter(item => 
+      filteredItems = filteredItems.filter(item =>
         item.category_id === searchParams.value.category
       )
     }
-    
+
     // 用户手动状态筛选（在可租赁和已租出的基础上进一步筛选）
     if (searchParams.value.status) {
-      filteredItems = filteredItems.filter(item => 
+      filteredItems = filteredItems.filter(item =>
         item.status === searchParams.value.status
       )
     }
-    
+
     // 价格范围筛选
     if (searchParams.value.priceRange) {
       const [min, max] = searchParams.value.priceRange.split('-')
@@ -463,7 +530,7 @@ const loadItems = async () => {
         }
       })
     }
-    
+
     // 排序
     if (searchParams.value.sort) {
       filteredItems.sort((a, b) => {
@@ -481,19 +548,19 @@ const loadItems = async () => {
         }
       })
     }
-    
+
     // 前端实现分页逻辑
     const startIndex = (pagination.value.current - 1) * pagination.value.pageSize
     const endIndex = startIndex + pagination.value.pageSize
     items.value = filteredItems.slice(startIndex, endIndex)
     pagination.value.total = filteredItems.length
-    
+
     console.log(`筛选结果: 原始${allItems.length}条 -> 筛选后${filteredItems.length}条 -> 当前页显示${items.value.length}条`)
-    
+
   } catch (error) {
     console.error('加载物品列表失败:', error)
     ElMessage.error('加载失败，请稍后重试')
-    
+
     // 设置测试数据
     items.value = Array.from({ length: 12 }, (_, i) => ({
       iid: i + 1,
@@ -511,7 +578,7 @@ const loadItems = async () => {
       is_featured: Math.random() > 0.8
     }))
     pagination.value.total = 48
-    
+
   } finally {
     loading.value = false
   }
@@ -521,7 +588,7 @@ const loadCategories = async () => {
   try {
     const response = await categoryApi.getCategories()
     console.log('物品页面分类API响应:', response)
-    
+
     if (response && response.data && response.status === 'success') {
       categories.value = response.data
       console.log('✅ 物品页面分类加载成功:', categories.value.length, '个分类')
@@ -562,9 +629,10 @@ onMounted(async () => {
   if (savedViewMode) {
     viewMode.value = savedViewMode
   }
-  
+
   await loadCategories()
   await loadItems()
+  await loadFavorites()
 })
 </script>
 
@@ -709,8 +777,8 @@ onMounted(async () => {
   color: #303133;
   overflow: hidden;
   display: -webkit-box;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
@@ -842,6 +910,20 @@ onMounted(async () => {
   align-items: flex-start;
 }
 
+/* 列表视图中，状态标签不应使用绝对定位，改为跟随文档流并右对齐 */
+.items-list .row-header .item-status {
+  position: static; /* 取消绝对定位 */
+  margin-left: 12px;
+  align-self: center;
+}
+
+/* 在列表视图中让状态标签看起来更紧凑 */
+.items-list .item-status {
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
 .row-meta {
   display: flex;
   gap: 16px;
@@ -904,51 +986,51 @@ onMounted(async () => {
   .items-page {
     padding: 16px;
   }
-  
+
   .search-filter-section {
     padding: 16px;
   }
-  
+
   .filter-controls {
     gap: 8px;
   }
-  
+
   .filter-controls .el-select {
     width: 120px !important;
   }
-  
+
   .result-header {
     flex-direction: column;
     gap: 12px;
     align-items: flex-start;
   }
-  
+
   .items-grid {
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: 16px;
   }
-  
+
   .item-row {
     flex-direction: column;
     gap: 12px;
   }
-  
+
   .row-image {
     width: 100%;
     height: 160px;
   }
-  
+
   .row-header {
     flex-direction: column;
     gap: 8px;
     align-items: flex-start;
   }
-  
+
   .row-meta {
     flex-wrap: wrap;
     gap: 8px;
   }
-  
+
   .row-footer {
     flex-direction: column;
     gap: 12px;

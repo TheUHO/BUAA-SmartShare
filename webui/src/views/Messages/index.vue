@@ -3,7 +3,7 @@
     <div class="page-header">
       <h1>消息中心</h1>
     </div>
-    
+
     <div class="messages-content">
       <!-- 对话列表 -->
       <div class="conversations-list">
@@ -11,21 +11,21 @@
           <h3>对话列表</h3>
           <el-button @click="refreshConversations" :icon="Refresh" circle size="small" />
         </div>
-        
+
         <div v-if="conversations.length === 0" class="empty-state">
           <el-empty description="暂无对话" />
         </div>
-        
-        <div 
-          v-for="conversation in conversations" 
+
+        <div
+          v-for="conversation in conversations"
           :key="conversation.otherUserId"
           class="conversation-item"
           :class="{ active: selectedConversation?.otherUserId === conversation.otherUserId }"
           @click="selectConversation(conversation)"
         >
-          <el-avatar 
-            :size="40" 
-            :src="conversation.avatar" 
+          <el-avatar
+            :size="40"
+            :src="conversation.avatar"
             :icon="User"
           />
           <div class="conversation-info">
@@ -34,78 +34,78 @@
           </div>
           <div class="conversation-meta">
             <div class="time">{{ formatTime(conversation.lastMessageTime) }}</div>
-            <el-badge 
-              v-if="conversation.unreadCount > 0" 
-              :value="conversation.unreadCount" 
+            <el-badge
+              v-if="conversation.unreadCount > 0"
+              :value="conversation.unreadCount"
               type="danger"
             />
           </div>
         </div>
       </div>
-      
+
       <!-- 聊天区域 -->
       <div class="chat-area">
         <div v-if="!selectedConversation" class="no-conversation">
           <el-empty description="请选择一个对话开始聊天" />
         </div>
-        
+
         <div v-else class="chat-content">
           <!-- 聊天头部 -->
           <div class="chat-header">
-            <el-avatar 
-              :size="32" 
-              :src="selectedConversation.avatar" 
+            <el-avatar
+              :size="32"
+              :src="selectedConversation.avatar"
               :icon="User"
             />
             <h3>{{ selectedConversation.otherUserName }}</h3>
           </div>
-          
+
           <!-- 消息列表 -->
           <div class="messages-list" ref="messagesContainer" v-loading="loadingMessages">
-            <div 
-              v-for="message in messages" 
+            <div
+              v-for="message in messages"
               :key="message.mid"
               class="message-item"
               :class="{ 'own-message': message.sender_uid === currentUserId }"
             >
-              <el-avatar 
+              <el-avatar
                 v-if="message.sender_uid !== currentUserId"
-                :size="32" 
-                :src="message.sender_avatar || selectedConversation.avatar" 
+                :size="32"
+                :src="message.sender_avatar || selectedConversation.avatar"
                 :icon="User"
                 class="message-avatar"
               />
               <div class="message-content">
-                <div class="message-text">{{ message.content }}</div>
+                <div class="message-text" v-html="renderMessage(message.content)"></div>
                 <div class="message-time">{{ formatTime(message.created_at) }}</div>
               </div>
-              <el-avatar 
+              <el-avatar
                 v-if="message.sender_uid === currentUserId"
-                :size="32" 
-                :src="userStore.userInfo?.avatar_url" 
+                :size="32"
+                :src="userStore.userInfo?.avatar_url"
                 :icon="User"
                 class="message-avatar"
               />
             </div>
-            
+
             <div v-if="messages.length === 0" class="no-messages">
               <el-empty description="暂无消息，开始聊天吧！" />
             </div>
           </div>
-          
+
           <!-- 消息输入 -->
           <div class="message-input-area">
             <div class="input-wrapper">
               <el-input
                 v-model="newMessage"
                 type="textarea"
-                placeholder="输入消息..."
-                :rows="3"
-                @keydown.enter.ctrl="sendMessage"
+                placeholder="输入消息... (Enter发送, Shift+Enter换行)"
+                :autosize="{ minRows: 1, maxRows: 8 }"
+                @keydown="handleMessageKeydown"
                 :disabled="sending"
               />
-              <el-button 
-                type="primary" 
+              <el-button
+                type="primary"
                 @click="sendMessage"
                 :disabled="!newMessage.trim() || sending"
                 :loading="sending"
@@ -114,7 +114,7 @@
                 发送
               </el-button>
             </div>
-            <div class="input-hint">按 Ctrl+Enter 快速发送</div>
+            <div class="input-hint">按 Enter 快速发送，Shift+Enter 换行</div>
           </div>
         </div>
       </div>
@@ -123,12 +123,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh, User } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
-import { messageApi } from '@/api/message'
+import { messageApi } from '@/api/index'
+import websocketService from '@/utils/websocket'
+import { renderMarkdown } from '@/utils/markdown'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -147,31 +149,44 @@ const currentUserId = computed(() => userStore.userInfo?.uid)
 const selectConversation = async (conversation) => {
   selectedConversation.value = conversation
   await loadMessages(conversation.otherUserId)
-  
-  // 标记为已读
-  if (conversation.unreadCount > 0) {
-    try {
-      await messageApi.markAsRead(currentUserId.value, conversation.otherUserId)
+
+  // 标记为已读：优先 WebSocket 通知，随后调用后端 HTTP 接口以保证持久化。
+  try {
+    if (conversation.unreadCount > 0) {
+      // WebSocket 通知（如果可用）
+      if (websocketService.isConnected()) {
+        const messageIds = messages.value
+          .filter(m => m.sender_uid !== currentUserId.value && !m.is_read)
+          .map(m => m.mid)
+        if (messageIds.length > 0) websocketService.markAsRead(messageIds)
+      }
+
+      // 调用后端标记接口，参数为 sender_uid (otherUser) 和 receiver_uid (currentUser)
+      await messageApi.markAsRead(conversation.otherUserId, currentUserId.value)
+
+      // 本地更新对话未读数并刷新顶部未读数
       conversation.unreadCount = 0
-      
-      // 刷新全局未读消息计数
       window.dispatchEvent(new Event('refreshUnreadCount'))
-    } catch (error) {
-      console.error('标记已读失败:', error)
     }
+  } catch (error) {
+    console.error('标记已读失败:', error)
   }
 }
 
 // 加载消息
 const loadMessages = async (otherUserId) => {
   if (!currentUserId.value) return
-  
+
   try {
     loadingMessages.value = true
     const response = await messageApi.getConversation(currentUserId.value, otherUserId)
-    
+
     if (response && response.status === 'success') {
-      messages.value = response.data || []
+      // 后端返回 { status: 'success', data: { messages: [...] } }
+      const msgs = response.data.messages || []
+      // 确保按时间正序（从旧到新）排列
+      msgs.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      messages.value = msgs
       await nextTick()
       scrollToBottom()
     } else {
@@ -186,51 +201,63 @@ const loadMessages = async (otherUserId) => {
   }
 }
 
-// 发送消息
+// 将消息文本转换为安全的 HTML（支持 Markdown 样式的常用语法并保留换行）
+// 使用共享的 renderMarkdown 函数来渲染消息内容（已包含转义和换行处理）
+const renderMessage = (text) => {
+  if (!text && text !== 0) return ''
+  return renderMarkdown(text)
+}
+
+// 发送消息 - 使用WebSocket（如果连接）或HTTP API（备选）
 const sendMessage = async () => {
   if (!newMessage.value.trim() || !selectedConversation.value || !currentUserId.value) return
-  
-  const messageContent = newMessage.value.trim() // 保存消息内容
-  
+
+  const messageContent = newMessage.value.trim()
+
   try {
     sending.value = true
-    const response = await messageApi.sendMessage({
+
+    // 首先尝试使用WebSocket发送
+    if (websocketService.isConnected()) {
+      websocketService.sendMessage(selectedConversation.value.otherUserId, messageContent)
+    } else {
+      // 备选：使用HTTP API
+      const response = await messageApi.sendMessage({
+        sender_uid: currentUserId.value,
+        receiver_uid: selectedConversation.value.otherUserId,
+        content: messageContent
+      })
+
+      if (response && response.status === 'success') {
+        ElMessage.success('发送成功')
+      } else {
+        throw new Error('发送失败')
+      }
+    }
+
+    // 立即添加消息到显示列表
+    const newMessageItem = {
+      mid: Date.now(),
       sender_uid: currentUserId.value,
       receiver_uid: selectedConversation.value.otherUserId,
       content: messageContent,
-      message_type: 'text'
-    })
-    
-    if (response && response.status === 'success') {
-      // 立即添加消息到显示列表，避免等待重新加载
-      const newMessageItem = {
-        mid: response.data?.mid || Date.now(),
-        sender_uid: currentUserId.value,
-        receiver_uid: selectedConversation.value.otherUserId,
-        content: messageContent,
-        message_type: 'text',
-        created_at: new Date().toISOString(),
-        sender_name: userStore.userInfo?.username || '我',
-        receiver_name: selectedConversation.value.otherUserName
-      }
-      
-      messages.value.push(newMessageItem) // 添加到消息列表末尾
-      newMessage.value = '' // 清空输入框
-      
-      // 等待DOM更新后滚动到底部
-      await nextTick()
-      scrollToBottom()
-      
-      // 更新对话列表中的最后消息
-      const conversation = conversations.value.find(c => c.otherUserId === selectedConversation.value.otherUserId)
-      if (conversation) {
-        conversation.lastMessage = messageContent
-        conversation.lastMessageTime = new Date().toISOString()
-      }
-      
-      ElMessage.success('发送成功')
-    } else {
-      ElMessage.error('发送失败')
+      created_at: new Date().toISOString(),
+      is_read: true
+    }
+
+    messages.value.push(newMessageItem)
+    newMessage.value = ''
+
+    await nextTick()
+    scrollToBottom()
+
+    // 更新对话列表
+    const conversation = conversations.value.find(
+      c => c.otherUserId === selectedConversation.value.otherUserId
+    )
+    if (conversation) {
+      conversation.lastMessage = messageContent
+      conversation.lastMessageTime = new Date().toISOString()
     }
   } catch (error) {
     console.error('发送消息失败:', error)
@@ -240,10 +267,25 @@ const sendMessage = async () => {
   }
 }
 
+// 处理消息输入框快捷键
+const handleMessageKeydown = (event) => {
+  if (event.key === 'Enter') {
+    // 如果按下Shift+Enter，允许换行（浏览器默认行为）
+    if (event.shiftKey) {
+      return
+    }
+    // 否则发送消息
+    event.preventDefault()
+    sendMessage()
+  }
+}
+
 // 滚动到底部
 const scrollToBottom = () => {
   if (messagesContainer.value) {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+    setTimeout(() => {
+      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+    }, 0)
   }
 }
 
@@ -253,34 +295,34 @@ const formatTime = (timeStr) => {
   const date = new Date(timeStr)
   const now = new Date()
   const diff = now - date
-  
+
   if (diff < 60000) return '刚刚'
   if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前'
   if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前'
   if (diff < 604800000) return Math.floor(diff / 86400000) + '天前'
-  
+
   return date.toLocaleDateString('zh-CN')
 }
 
 // 加载对话列表
 const loadConversations = async () => {
   if (!currentUserId.value) return
-  
+
   try {
-    const response = await messageApi.getConversationList(currentUserId.value)
-    
-    if (response && response.status === 'success' && response.data) {
-      const conversationData = response.data.conversations || []
-      
-      // 转换对话数据格式
-      conversations.value = conversationData.map(conv => ({
-        otherUserId: conv.conversation_partner_uid,
-        otherUserName: conv.conversation_partner_name,
-        lastMessage: conv.content,
-        lastMessageTime: conv.created_at,
-        unreadCount: conv.unread_count || 0,
-        avatar: conv.conversation_partner_avatar // 使用对话伙伴的头像
+    // 调用新的 API 方法获取当前用户的所有对话列表
+    const response = await messageApi.getConversations(currentUserId.value)
+
+    if (response && response.status === 'success') {
+      const rawConversations = response.data.conversations || []
+      conversations.value = rawConversations.map(c => ({
+        otherUserId: c.other_user_uid,
+        otherUserName: c.other_username,
+        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_uid}`,
+        lastMessage: c.last_message,
+        lastMessageTime: c.last_message_time,
+        unreadCount: c.unread_count
       }))
+      console.log(`加载了 ${conversations.value.length} 个对话`)
     } else {
       conversations.value = []
     }
@@ -295,47 +337,110 @@ const refreshConversations = async () => {
   await loadConversations()
 }
 
-// 监听路由查询参数变化
-watch(() => route.query, async (newQuery) => {
-  if (newQuery.userId && newQuery.userName) {
-    const otherUserId = parseInt(newQuery.userId)
-    const otherUserName = newQuery.userName
-    
-    // 检查是否已存在对话
-    let conversation = conversations.value.find(c => c.otherUserId === otherUserId)
-    
-    if (!conversation) {
-      conversation = {
-        otherUserId,
-        otherUserName,
-        avatar: '', // 可以后续添加头像逻辑
-        lastMessage: '',
-        lastMessageTime: '',
-        unreadCount: 0
+// WebSocket消息处理
+const handleWebSocketMessage = (message) => {
+  const type = message.type
+
+  if (type === 'new_message' && message.data) {
+    const msg = message.data
+    // 仅在当前选中对话对应时添加
+    if (
+      selectedConversation.value &&
+      ((msg.sender_uid === selectedConversation.value.otherUserId &&
+        msg.receiver_uid === currentUserId.value) ||
+        (msg.sender_uid === currentUserId.value &&
+          msg.receiver_uid === selectedConversation.value.otherUserId))
+    ) {
+      if (!messages.value.find(m => m.mid === msg.mid)) {
+        messages.value.push(msg)
+        scrollToBottom()
       }
-      conversations.value.unshift(conversation)
     }
-    
-    await selectConversation(conversation)
+
+    // 更新对话列表
+    const conversation = conversations.value.find(
+      c =>
+        (msg.sender_uid === c.otherUserId && msg.receiver_uid === currentUserId.value) ||
+        (msg.sender_uid === currentUserId.value && msg.receiver_uid === c.otherUserId)
+    )
+    if (conversation) {
+      conversation.lastMessage = msg.content
+      conversation.lastMessageTime = msg.created_at
+      if (msg.sender_uid !== currentUserId.value) {
+        conversation.unreadCount = (conversation.unreadCount || 0) + 1
+        // 刷新顶部未读数
+        window.dispatchEvent(new Event('refreshUnreadCount'))
+      }
+    }
+  } else if (type === 'read_marked') {
+    console.log('消息已标记为已读')
+  } else if (type === 'error') {
+    ElMessage.error(message.message || '发生错误')
   }
-}, { immediate: true })
+}
 
 onMounted(async () => {
   if (!currentUserId.value) {
     ElMessage.warning('请先登录')
     return
   }
-  
+
+  // 加载对话列表
   await loadConversations()
+
+  // 检查URL参数，如果有指定用户，则选中或创建对话
+  const targetUserId = route.query.userId
+  const targetUserName = route.query.userName
+
+  if (targetUserId) {
+    const targetUid = parseInt(targetUserId)
+    if (!isNaN(targetUid)) {
+      const existingConv = conversations.value.find(c => c.otherUserId === targetUid)
+
+      if (existingConv) {
+        selectConversation(existingConv)
+      } else {
+        // 创建临时对话
+        const newConv = {
+          otherUserId: targetUid,
+          otherUserName: targetUserName || `用户 ${targetUid}`,
+          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${targetUid}`,
+          lastMessage: '',
+          lastMessageTime: new Date().toISOString(),
+          unreadCount: 0
+        }
+        conversations.value.unshift(newConv)
+        selectConversation(newConv)
+      }
+    }
+  }
+
+  // 连接WebSocket
+  websocketService.connect(currentUserId.value)
+  websocketService.on('new_message', handleWebSocketMessage)
+  websocketService.on('error', (error) => {
+    console.error('WebSocket错误:', error)
+  })
+})
+
+onUnmounted(() => {
+  websocketService.off('new_message', handleWebSocketMessage)
+  // 保持连接以接收离线消息，但可选择断开
+  // websocketService.disconnect()
 })
 </script>
 
 <style scoped>
 .messages-container {
-  height: 100vh;
+  max-width: 1100px;
+  margin: 20px auto;
+  height: calc(100vh - 120px); /* 降低页面高度，便于在单页显示更多内容 */
   display: flex;
   flex-direction: column;
   background: #f5f7fa;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.08);
 }
 
 .page-header {
@@ -365,6 +470,9 @@ onMounted(async () => {
   border-right: 1px solid #e4e7ed;
   display: flex;
   flex-direction: column;
+  /* 固定宽度，避免在窄屏或布局变动时膨胀 */
+  flex: 0 0 320px;
+  overflow-y: auto;
 }
 
 .conversations-header {
@@ -462,6 +570,12 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+/* 在 flex 布局中允许子节点正确收缩并启用内部滚动 */
+.chat-content,
+.messages-list {
+  min-height: 0;
+}
+
 .chat-header {
   padding: 16px 24px;
   border-bottom: 1px solid #e4e7ed;
@@ -534,7 +648,7 @@ onMounted(async () => {
 
 .message-input-area {
   padding: 16px 24px;
-  border-top: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e4e7ed;
   background: white;
 }
 
@@ -568,11 +682,11 @@ onMounted(async () => {
     z-index: 10;
     height: 100%;
   }
-  
+
   .chat-area {
     display: none;
   }
-  
+
   .conversation-item.active + .chat-area {
     display: flex;
   }

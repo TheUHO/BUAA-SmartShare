@@ -11,6 +11,7 @@ SET character_set_client = utf8;
 DROP TABLE IF EXISTS arbitrations;
 DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS favorites;
 DROP TABLE IF EXISTS credit_logs;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS items;
@@ -30,6 +31,7 @@ CREATE TABLE users (
     role ENUM('student', 'admin') DEFAULT 'student' NOT NULL COMMENT '角色：学生/管理员',
     credit_score INT DEFAULT 100 NOT NULL COMMENT '信用积分',
     avatar_url VARCHAR(500) COMMENT '头像链接',
+    favorites JSON COMMENT '用户收藏的物品id数组',
     student_id VARCHAR(20) COMMENT '学号',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     is_active BOOLEAN DEFAULT TRUE COMMENT '是否激活',
@@ -170,7 +172,7 @@ CREATE TABLE reviews (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='评论与评分表';
 
 -- ==========================================
--- 7. 消息表 (Message)
+-- 8. 消息表 (Message)
 -- ==========================================
 CREATE TABLE messages (
     mid INT PRIMARY KEY AUTO_INCREMENT COMMENT '消息ID',
