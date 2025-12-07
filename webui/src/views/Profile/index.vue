@@ -336,18 +336,24 @@
                 </div>
               </template>
 
-              <div v-if="ownerPendingRequests.length===0" style="padding:16px; text-align:center; color:#909399;">暂无租赁申请</div>
+              <div v-if="ownerPendingRequests.length===0" style="padding:20px; text-align:center; color:#909399; font-size:14px;">暂无租赁申请</div>
               <div v-else>
-                <el-checkbox-group v-model="selectedPendingIds" style="display:block; padding:8px 0;">
-                  <div v-for="order in ownerPendingRequests" :key="order.oid" style="display:flex; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid #f5f7fa;">
-                    <el-checkbox :label="order.oid"></el-checkbox>
-                    <div style="flex:1; min-width:0;">
-                      <div style="font-weight:600; color:#303133">{{ order.item_name || order.item_title || '物品' }} (订单#{{ order.oid }})</div>
-                      <div style="color:#909399; font-size:13px;">申请人: {{ order.renter_name || order.renter_uid }} · 时间: {{ formatDate(order.start_time) }} 至 {{ formatDate(order.end_time) }}</div>
+                <el-checkbox-group v-model="selectedPendingIds" style="display:block; padding:12px 0;">
+                  <div v-for="order in ownerPendingRequests" :key="order.oid" style="display:flex; align-items:flex-start; gap:16px; padding:16px; border:1px solid #ebeef5; background:#fafafa; margin-bottom:16px; border-radius:8px;">
+                    <el-checkbox :label="order.oid" style="margin-top:6px;"></el-checkbox>
+                    <img :src="getOrderItemImage(order)" :alt="order.item_title" style="width:90px; height:90px; object-fit:cover; border-radius:6px; flex-shrink:0;" />
+                    <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:15px;">
+                      <div style="font-weight:600; color:#303133; font-size:16px; line-height:1.0;">{{ order.item_title || order.item_name || '物品' }}</div>
+                      <div style="color:#909399; font-size:14px; line-height:0.5;">订单号: #{{ order.oid }}</div>
+                      <div style="color:#606266; font-size:14px; line-height:0.5;">申请人: {{ order.renter_name || order.renter_uid }}</div>
+                      <div style="color:#909399; font-size:14px; line-height:0.5;">租赁时间: {{ formatDate(order.start_time) }} 至 {{ formatDate(order.end_time) }} ({{ calculateRentalDays(order.start_time, order.end_time) }}天)</div>
+                      <div style="color:#E6A23C; font-size:14px; font-weight:600; padding-top:8px; margin-top:4px; border-top:1px dashed #e4e7ed; line-height:0.6;">
+                        租金: ¥{{ order.total_rent }} · 押金: ¥{{ order.deposit }} · 总计: ¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}
+                      </div>
                     </div>
-                    <div>
+                    <div style="display:flex; flex-direction:column; gap:10px; flex-shrink:0;">
                       <el-button size="small" type="primary" @click="confirmOrder(order)">确认</el-button>
-                      <el-button size="small" type="danger" @click="cancelOrder(order)" style="margin-left:8px;">拒绝</el-button>
+                      <el-button size="small" type="danger" @click="cancelOrder(order)">拒绝</el-button>
                     </div>
                   </div>
                 </el-checkbox-group>
@@ -396,13 +402,13 @@
 
               <div class="order-content">
                 <div class="order-item-info">
-                  <img :src="order.item_image || '/placeholder.jpg'" :alt="order.item_name" />
+                  <img :src="getOrderItemImage(order)" :alt="order.item_title || order.item_name" />
                   <div class="item-info">
-                    <h4>{{ order.item_name }}</h4>
+                    <h4>{{ order.item_title || order.item_name }}</h4>
                     <p class="owner">出租方: {{ order.owner_name }}</p>
                     <p class="rental-period">
-                      租赁期限: {{ formatDate(order.start_date) }} 至 {{ formatDate(order.end_date) }}
-                      <span class="days">({{ order.rental_days }}天)</span>
+                      租赁期限: {{ formatDate(order.start_time) }} 至 {{ formatDate(order.end_time) }}
+                      <span class="days">({{ calculateRentalDays(order.start_time, order.end_time) }}天)</span>
                     </p>
                   </div>
                 </div>
@@ -410,15 +416,15 @@
                 <div class="order-pricing">
                   <div class="price-item">
                     <span>租金</span>
-                    <span class="amount">¥{{ order.rent_amount }}</span>
+                    <span class="amount">¥{{ order.total_rent }}</span>
                   </div>
                   <div class="price-item">
                     <span>押金</span>
-                    <span class="amount">¥{{ order.deposit_amount }}</span>
+                    <span class="amount">¥{{ order.deposit }}</span>
                   </div>
                   <div class="price-item total">
                     <span>总计</span>
-                    <span class="amount">¥{{ order.total_amount }}</span>
+                    <span class="amount">¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}</span>
                   </div>
                 </div>
 
@@ -1070,6 +1076,38 @@ const formatRegistrationDate = (dateStr) => {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+// 计算租赁天数
+const calculateRentalDays = (startTime, endTime) => {
+  if (!startTime || !endTime) return 0
+  const start = new Date(startTime)
+  const end = new Date(endTime)
+  const diffTime = Math.abs(end - start)
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  return diffDays || 1
+}
+
+// 获取订单物品图片
+const getOrderItemImage = (order) => {
+  try {
+    // 尝试从 item_image_urls 获取
+    if (order.item_image_urls) {
+      const imageUrls = typeof order.item_image_urls === 'string' 
+        ? JSON.parse(order.item_image_urls) 
+        : order.item_image_urls
+      if (Array.isArray(imageUrls) && imageUrls.length > 0) {
+        return imageUrls[0]
+      }
+    }
+    // 兜底尝试其他字段
+    if (order.item_image) return order.item_image
+    if (order.image_url) return order.image_url
+  } catch (e) {
+    console.warn('解析订单图片失败:', e)
+  }
+  // 返回占位图
+  return '/placeholder.jpg'
 }
 
 // 头像上传相关函数

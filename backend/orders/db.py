@@ -62,6 +62,7 @@ def get_order_by_id(oid: int) -> Optional[Dict[str, Any]]:
         sql = """
         SELECT o.*,
                i.title as item_title, i.campus as item_campus, i.owner_uid as owner_uid,
+               i.image_urls as item_image_urls,
                r.username as renter_name, r.phone as renter_phone,
                ow.username as owner_name, ow.phone as owner_phone
         FROM orders o
@@ -138,6 +139,7 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         sql = f"""
         SELECT o.*,
                i.title as item_title, i.campus as item_campus, i.owner_uid as owner_uid,
+               i.image_urls as item_image_urls,
                r.username as renter_name,
                ow.username as owner_name
         FROM orders o

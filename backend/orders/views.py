@@ -262,7 +262,7 @@ def pay_order(request, oid):
             }, status=400)
 
         renter_uid = order.get('renter_uid')
-        amount = order.get('total_rent', 0)
+        amount = float(order.get('total_rent', 0))
 
         # 确保我们有 owner_uid（有时 order 中未包含，需要从 items 表查）
         owner_uid = order.get('owner_uid') or None
