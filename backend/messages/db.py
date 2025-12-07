@@ -58,28 +58,51 @@ def get_user_conversations(user_uid, limit=20):
 
         sql = """
         SELECT
-            CASE
-                WHEN m.sender_uid = %s THEN m.receiver_uid
-                ELSE m.sender_uid
-            END as other_user_uid,
-            CASE
-                WHEN m.sender_uid = %s THEN u2.username
-                ELSE u1.username
-            END as other_username,
-            m.content as last_message,
-            m.created_at as last_message_time,
-            m.is_read,
-            COUNT(CASE WHEN m.receiver_uid = %s AND m.is_read = 0 THEN 1 END) as unread_count
-        FROM messages m
-        LEFT JOIN users u1 ON m.sender_uid = u1.uid
-        LEFT JOIN users u2 ON m.receiver_uid = u2.uid
-        WHERE m.sender_uid = %s OR m.receiver_uid = %s
-        GROUP BY other_user_uid
+            other_user_uid,
+            other_username,
+            last_message,
+            last_message_time,
+            unread_count
+        FROM (
+            SELECT
+                CASE
+                    WHEN m.sender_uid = %s THEN m.receiver_uid
+                    ELSE m.sender_uid
+                END as other_user_uid,
+                CASE
+                    WHEN m.sender_uid = %s THEN u2.username
+                    ELSE u1.username
+                END as other_username,
+                m.content as last_message,
+                m.created_at as last_message_time,
+                (
+                    SELECT COUNT(*)
+                    FROM messages m2
+                    WHERE m2.receiver_uid = %s
+                    AND m2.is_read = 0
+                    AND m2.sender_uid = CASE
+                        WHEN m.sender_uid = %s THEN m.receiver_uid
+                        ELSE m.sender_uid
+                    END
+                ) as unread_count,
+                ROW_NUMBER() OVER (
+                    PARTITION BY CASE
+                        WHEN m.sender_uid = %s THEN m.receiver_uid
+                        ELSE m.sender_uid
+                    END
+                    ORDER BY m.created_at DESC
+                ) as rn
+            FROM messages m
+            LEFT JOIN users u1 ON m.sender_uid = u1.uid
+            LEFT JOIN users u2 ON m.receiver_uid = u2.uid
+            WHERE m.sender_uid = %s OR m.receiver_uid = %s
+        ) subq
+        WHERE rn = 1
         ORDER BY last_message_time DESC
         LIMIT %s
         """
 
-        conversations = db.execute_query(sql, [user_uid, user_uid, user_uid, user_uid, user_uid, limit])
+        conversations = db.execute_query(sql, [user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, limit])
         return conversations or []
 
     except Exception as e:

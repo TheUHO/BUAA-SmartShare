@@ -482,14 +482,27 @@ const handleRent = async () => {
   try {
     // 显示租用确认弹窗
     const { value: rentalData } = await ElMessageBox.prompt(
-      `请确认租用信息：\n物品: ${itemInfo.value.title}\n开始时间: ${formatDate(rentalForm.value.startDate)}\n租用天数: ${rentalForm.value.days}\n总费用: ¥${totalCost.value}\n\n如有备注请填写，否则可留空。`,
+      '',
       '确认租用',
       {
         confirmButtonText: '确认',
         cancelButtonText: '取消',
         inputType: 'textarea',
         inputPlaceholder: '请输入备注（可选）',
-        inputValidator: () => true
+        inputValidator: () => true,
+        dangerouslyUseHTMLString: true,
+        message: `
+          <div style="line-height: 1.8; padding: 10px 0;">
+            <h3 style="margin-bottom: 15px; color: #303133;">请确认租用信息：</h3>
+            <p style="margin: 8px 0;"><strong>物品：</strong>${itemInfo.value.title}</p>
+            <p style="margin: 8px 0;"><strong>开始时间：</strong>${formatDate(rentalForm.value.startDate)}</p>
+            <p style="margin: 8px 0;"><strong>租用天数：</strong>${rentalForm.value.days} 天</p>
+            <p style="margin: 8px 0;"><strong>日租金：</strong>¥${itemInfo.value.price}</p>
+            <p style="margin: 8px 0;"><strong>押金：</strong>¥${itemInfo.value.deposit}</p>
+            <p style="margin: 8px 0; color: #E6A23C; font-size: 16px; font-weight: bold;"><strong>总费用：</strong>¥${totalCost.value}</p>
+            <p style="margin-top: 15px; color: #909399; font-size: 13px;">如有备注请在下方填写，否则可留空</p>
+          </div>
+        `
       }
     )
 
@@ -517,21 +530,33 @@ const handleRent = async () => {
       const createdOrder = response && response.data ? response.data : null
       const oid = createdOrder ? createdOrder.oid : null
       if (oid) {
-        const payResp = await orderApi.payOrder(oid)
-        if (payResp && payResp.status === 'success') {
-          ElMessage.success('订单已支付并发送给物主，等待确认。')
-        } else if (payResp && payResp.status === 'error' && payResp.message) {
-          ElMessage.warning('订单已创建，但支付未完成：' + payResp.message)
-        } else {
-          // fallback: show generic success
-          ElMessage.success('订单创建成功！请等待出租方确认。')
+        try {
+          const payResp = await orderApi.payOrder(oid)
+          if (payResp && payResp.status === 'success') {
+            ElMessage.success('订单已支付成功！等待出租方确认。')
+          } else if (payResp && payResp.status === 'error' && payResp.message) {
+            ElMessage.warning('订单已创建，但支付未完成：' + payResp.message)
+          } else {
+            // fallback: show generic success
+            ElMessage.success('订单创建成功！请在订单页面完成支付。')
+          }
+        } catch (payErr) {
+          // 详细处理支付错误
+          console.error('支付失败详情:', payErr)
+          if (payErr.response) {
+            const errorMsg = payErr.response.data?.message || '支付失败'
+            ElMessage.warning(`订单已创建，但支付失败：${errorMsg}。请在订单页面重新支付。`)
+          } else if (payErr.request) {
+            ElMessage.warning('订单已创建，但无法连接到支付服务。请稍后在订单页面重新支付。')
+          } else {
+            ElMessage.warning('订单已创建，但支付过程中出现问题。请在订单页面检查并支付。')
+          }
         }
       } else {
-        ElMessage.success('订单创建成功！请等待出租方确认。')
+        ElMessage.success('订单创建成功！请在订单页面完成支付。')
       }
-    } catch (payErr) {
-      console.warn('自动支付失败，订单已创建:', payErr)
-      ElMessage.success('订单创建成功！但支付过程中出现问题，请在订单页检查并支付。')
+    } catch (err) {
+      console.error('订单创建后处理失败:', err)
     }
 
     router.push('/orders')
