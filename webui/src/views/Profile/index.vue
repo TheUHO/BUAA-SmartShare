@@ -47,7 +47,7 @@
           </el-menu-item>
           <el-menu-item index="messages">
             <el-icon><ChatDotRound /></el-icon>
-            <span>消息中心</span>
+            <span>最近消息</span>
           </el-menu-item>
           <el-menu-item index="wallet">
             <el-icon><Wallet /></el-icon>
@@ -539,7 +539,7 @@
 
         <!-- 消息中心 -->
         <div v-if="activeTab === 'messages'" class="content-section">
-          <h2 class="section-title">消息中心</h2>
+          <h2 class="section-title">最近消息</h2>
 
           <div class="messages-content">
             <div class="messages-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
@@ -557,15 +557,15 @@
             </div>
 
             <div class="message-list" v-else>
-              <div v-for="msg in recentMessages" :key="msg.mid" class="message-item">
+              <div v-for="msg in receivedMessages" :key="msg.mid" class="message-item">
                 <div class="message-content-wrapper">
                   <el-avatar :size="40" :src="msg.sender_avatar" />
                   <div class="message-details">
-                    <div class="message-sender">{{ msg.sender_name }}</div>
+                    <div class="message-sender">{{ msg.other_username || msg.sender_name || '用户' }}</div>
                     <div class="message-text" v-html="renderMarkdown(msg.content)"></div>
                     <div class="message-time">{{ formatTime(msg.created_at) }}</div>
                   </div>
-                  <div v-if="msg.unread" class="unread-badge">未读</div>
+                  <div v-if="!msg.is_read" class="unread-badge">未读</div>
                 </div>
               </div>
             </div>
@@ -696,7 +696,8 @@
                 <div style="color:#909399; font-size:13px;">共 {{ creditTotal }} 条</div>
                 <el-pagination
                   background
-                  v-model:current-page="creditPage"
+                  :current-page="creditPage"
+                  @update:current-page="creditPage = $event"
                   :page-size="creditPageSize"
                   :total="creditTotal"
                   layout="prev, pager, next, jumper"
@@ -944,6 +945,13 @@ const cancelledOrders = computed(() => myOrders.value.filter(order => order.stat
 const filteredOrders = computed(() => {
   if (ordersTab.value === 'all') return myOrders.value
   return myOrders.value.filter(order => order.status === ordersTab.value)
+})
+
+// 只显示接收到的消息（过滤掉自己发送的消息）
+const receivedMessages = computed(() => {
+  const uid = userStore.userInfo?.uid
+  if (!uid) return []
+  return recentMessages.value.filter(msg => msg.receiver_uid === uid)
 })
 
 // 物主的 pending 请求
@@ -1562,7 +1570,8 @@ const loadRecentMessages = async () => {
     const response = await userApi.getRecentMessages?.(uid) || { status: 'success', data: [] }
     if (response && response.status === 'success') {
       recentMessages.value = response.data || []
-      unreadMessageCount.value = recentMessages.value.filter(m => !m.is_read).length
+      // 只计算用户收到的未读消息，不包括自己发送的消息
+      unreadMessageCount.value = recentMessages.value.filter(m => !m.is_read && m.receiver_uid === uid).length
     } else {
       recentMessages.value = []
       unreadMessageCount.value = 0
@@ -1604,10 +1613,18 @@ const markAllReadNow = async () => {
 
     const res = await messageApi.markAllRead(uid)
     if (res && res.status === 'success') {
+      recentMessages.value = recentMessages.value.map(m => {
+        if (m.receiver_uid === uid) {
+          return { ...m, is_read: true }
+        }
+        return m
+      })
       unreadMessageCount.value = 0
-      // 同步更新本地最近消息状态
-      recentMessages.value = recentMessages.value.map(m => ({ ...m, is_read: true }))
       ElMessage.success('已将收到的消息全部标记为已读')
+      // 重新加载消息以确保数据同步
+      await loadRecentMessages()
+      // 触发全局未读数刷新事件
+      window.dispatchEvent(new Event('refreshUnreadCount'))
     } else {
       ElMessage.error('标记已读失败')
     }
