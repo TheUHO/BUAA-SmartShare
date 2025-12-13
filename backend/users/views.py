@@ -122,20 +122,6 @@ def delete_user_view(request, uid):
 
 
 @csrf_exempt
-def update_user_view(request, uid):
-	if request.method not in ('PUT', 'PATCH'):
-		return JsonResponse({'error': 'Method not allowed'}, status=405)
-	try:
-		payload = json.loads(request.body.decode('utf-8'))
-	except Exception:
-		return JsonResponse({'error': 'Invalid JSON'}, status=400)
-	success = user_db.update_user(int(uid), payload)
-	if success:
-		return JsonResponse({'status': 'ok'})
-	return JsonResponse({'error': 'Update failed'}, status=500)
-
-
-@csrf_exempt
 def delete_user_view(request, uid):
 	if request.method != 'DELETE':
 		return JsonResponse({'error': 'Method not allowed'}, status=405)

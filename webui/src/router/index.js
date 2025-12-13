@@ -37,11 +37,40 @@ const routes = [
       {
         path: '/orders',
         name: 'Orders',
-        component: () => import('@/views/Orders/index.vue'),
+        redirect: '/orders/my-rentals',
         meta: {
-          title: '我的订单',
+          title: '订单管理',
           icon: 'Document'
-        }
+        },
+        children: [
+          {
+            path: 'my-rentals',
+            name: 'MyRentals',
+            component: () => import('@/views/Orders/index.vue'),
+            meta: {
+              title: '我的租赁',
+              tab: 'my-rentals'
+            }
+          },
+          {
+            path: 'my-leases',
+            name: 'MyLeases',
+            component: () => import('@/views/Orders/index.vue'),
+            meta: {
+              title: '我的出租',
+              tab: 'my-leases'
+            }
+          },
+          {
+            path: 'rental-requests',
+            name: 'RentalRequests',
+            component: () => import('@/views/Orders/index.vue'),
+            meta: {
+              title: '收到的申请',
+              tab: 'rental-requests'
+            }
+          }
+        ]
       },
       {
         path: '/orders/:oid',

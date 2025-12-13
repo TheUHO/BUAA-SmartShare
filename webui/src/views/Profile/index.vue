@@ -37,10 +37,6 @@
             <el-icon><ShoppingBag /></el-icon>
             <span>我的物品</span>
           </el-menu-item>
-          <el-menu-item index="orders">
-            <el-icon><Document /></el-icon>
-            <span>订单管理</span>
-          </el-menu-item>
           <el-menu-item index="favorites">
             <el-icon><Star /></el-icon>
             <span>我的收藏</span>
@@ -82,13 +78,13 @@
                   </div>
                 </el-col>
                 <el-col :span="6">
-                  <div class="stat-card" @click="openCard('orders')" style="cursor: pointer;">
+                  <div class="stat-card" @click="openCard('my-rentals')" style="cursor: pointer;">
                     <div class="stat-icon" style="background: #f0f9ff; color: #67c23a;">
                       <el-icon :size="24"><Document /></el-icon>
                     </div>
                     <div class="stat-info">
                       <div class="stat-number">{{ userStats.ordersCount }}</div>
-                      <div class="stat-text">租赁订单</div>
+                      <div class="stat-text">出租订单</div>
                     </div>
                   </div>
                 </el-col>
@@ -312,194 +308,6 @@
               :image-size="120"
             >
               <el-button type="primary" @click="goToPublish">发布第一个物品</el-button>
-            </el-empty>
-          </div>
-        </div>
-
-        <!-- 订单管理 -->
-        <div v-show="activeTab === 'orders'" class="content-section">
-          <h2 class="section-title">订单管理</h2>
-
-          <!-- 物主专属：租赁申请面板 -->
-          <div v-if="userStore.isLoggedIn" style="margin-bottom:16px;">
-            <el-card shadow="hover">
-              <template #header>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div>
-                    <strong>租赁申请</strong>
-                    <span style="color:#909399; margin-left:8px;">(物主可批量处理)</span>
-                  </div>
-                  <div>
-                    <el-button size="small" type="primary" @click="bulkConfirmSelected" :disabled="selectedPendingIds.length===0">批量确认</el-button>
-                    <el-button size="small" type="danger" @click="bulkRejectSelected" :disabled="selectedPendingIds.length===0" style="margin-left:8px;">批量拒绝</el-button>
-                  </div>
-                </div>
-              </template>
-
-              <div v-if="ownerPendingRequests.length===0" style="padding:20px; text-align:center; color:#909399; font-size:14px;">暂无租赁申请</div>
-              <div v-else>
-                <el-checkbox-group v-model="selectedPendingIds" style="display:block; padding:12px 0;">
-                  <div v-for="order in ownerPendingRequests" :key="order.oid" style="display:flex; align-items:flex-start; gap:16px; padding:16px; border:1px solid #ebeef5; background:#fafafa; margin-bottom:16px; border-radius:8px;">
-                    <el-checkbox :label="order.oid" style="margin-top:6px;"></el-checkbox>
-                    <img :src="getOrderItemImage(order)" :alt="order.item_title" style="width:90px; height:90px; object-fit:cover; border-radius:6px; flex-shrink:0;" />
-                    <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:15px;">
-                      <div style="font-weight:600; color:#303133; font-size:16px; line-height:1.0;">{{ order.item_title || order.item_name || '物品' }}</div>
-                      <div style="color:#909399; font-size:14px; line-height:0.5;">订单号: #{{ order.oid }}</div>
-                      <div style="color:#606266; font-size:14px; line-height:0.5;">申请人: {{ order.renter_name || order.renter_uid }}</div>
-                      <div style="color:#909399; font-size:14px; line-height:0.5;">租赁时间: {{ formatDate(order.start_time) }} 至 {{ formatDate(order.end_time) }} ({{ calculateRentalDays(order.start_time, order.end_time) }}天)</div>
-                      <div style="color:#E6A23C; font-size:14px; font-weight:600; padding-top:8px; margin-top:4px; border-top:1px dashed #e4e7ed; line-height:0.6;">
-                        租金: ¥{{ order.total_rent }} · 押金: ¥{{ order.deposit }} · 总计: ¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}
-                      </div>
-                    </div>
-                    <div style="display:flex; flex-direction:column; gap:10px; flex-shrink:0;">
-                      <el-button size="small" type="primary" @click="confirmOrder(order)">确认</el-button>
-                      <el-button size="small" type="danger" @click="cancelOrder(order)">拒绝</el-button>
-                    </div>
-                  </div>
-                </el-checkbox-group>
-              </div>
-            </el-card>
-          </div>
-
-          <!-- 订单状态标签 -->
-          <el-tabs v-model="ordersTab" class="orders-tabs">
-            <el-tab-pane label="全部订单" name="all">
-              <span slot="label">
-                全部 <el-badge :value="myOrders.length" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="待支付" name="pending">
-              <span slot="label">
-                待支付 <el-badge :value="pendingOrders.length" type="danger" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="进行中" name="active">
-              <span slot="label">
-                进行中 <el-badge :value="activeOrders.length" type="warning" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="已完成" name="completed">
-              <span slot="label">
-                已完成 <el-badge :value="completedOrders.length" type="success" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="已取消" name="cancelled">
-              <span slot="label">
-                已取消 <el-badge :value="cancelledOrders.length" type="info" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-          </el-tabs>
-
-          <!-- 订单列表 -->
-          <div v-loading="loadingOrders" class="orders-list">
-            <div v-for="order in filteredOrders" :key="order.oid" class="order-card">
-              <div class="order-header">
-                <span class="order-no">订单号: {{ order.oid }}</span>
-                <el-tag :type="getOrderStatusType(order.status)">
-                  {{ getOrderStatusText(order.status) }}
-                </el-tag>
-              </div>
-
-              <div class="order-content">
-                <div class="order-item-info">
-                  <img :src="getOrderItemImage(order)" :alt="order.item_title || order.item_name" />
-                  <div class="item-info">
-                    <h4>{{ order.item_title || order.item_name }}</h4>
-                    <p class="owner">出租方: {{ order.owner_name }}</p>
-                    <p class="rental-period">
-                      租赁期限: {{ formatDate(order.start_time) }} 至 {{ formatDate(order.end_time) }}
-                      <span class="days">({{ calculateRentalDays(order.start_time, order.end_time) }}天)</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div class="order-pricing">
-                  <div class="price-item">
-                    <span>租金</span>
-                    <span class="amount">¥{{ order.total_rent }}</span>
-                  </div>
-                  <div class="price-item">
-                    <span>押金</span>
-                    <span class="amount">¥{{ order.deposit }}</span>
-                  </div>
-                  <div class="price-item total">
-                    <span>总计</span>
-                    <span class="amount">¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}</span>
-                  </div>
-                </div>
-
-                <div class="order-actions">
-                  <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
-                  <!-- 如果当前用户是物主，显示确认/拒绝申请 -->
-                  <el-button
-                    v-if="order.status === 'pending' && userStore.userInfo?.uid === order.owner_uid"
-                    size="small"
-                    type="primary"
-                    @click="confirmOrder(order)"
-                  >
-                    确认订单
-                  </el-button>
-                  <el-button
-                    v-if="order.status === 'pending' && userStore.userInfo?.uid === order.owner_uid"
-                    size="small"
-                    type="danger"
-                    @click="cancelOrder(order)"
-                  >
-                    拒绝申请
-                  </el-button>
-                  <!-- 否则，作为租客看到支付/取消 -->
-                  <el-button
-                    v-if="order.status === 'pending' && userStore.userInfo?.uid === order.renter_uid"
-                    size="small"
-                    type="primary"
-                    @click="payOrder(order)"
-                  >
-                    立即支付
-                  </el-button>
-                  <el-button
-                    v-if="order.status === 'pending' && userStore.userInfo?.uid === order.renter_uid"
-                    size="small"
-                    type="danger"
-                    @click="cancelOrder(order)"
-                  >
-                    取消订单
-                  </el-button>
-                  <el-button
-                    v-if="order.status === 'active'"
-                    size="small"
-                    type="success"
-                    @click="completeOrder(order)"
-                  >
-                    确认归还
-                  </el-button>
-                  <el-button
-                    v-if="order.status === 'completed' && !order.reviewed"
-                    size="small"
-                    @click="reviewOrder(order)"
-                  >
-                    评价
-                  </el-button>
-                  <el-button
-                    v-if="order.status === 'active'"
-                    size="small"
-                    @click="contactOwner(order)"
-                  >
-                    联系出租方
-                  </el-button>
-                </div>
-              </div>
-
-              <div class="order-footer">
-                <span class="create-time">创建时间: {{ formatDateTime(order.created_at) }}</span>
-              </div>
-            </div>
-
-            <el-empty
-              v-if="filteredOrders.length === 0"
-              description="暂无订单"
-              :image-size="120"
-            >
-              <el-button type="primary" @click="goToItems">去租赁物品</el-button>
             </el-empty>
           </div>
         </div>
@@ -804,7 +612,8 @@ import {
   ShoppingCart,
   TrendCharts,
   Upload,
-  Goods
+  Goods,
+  Bell
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 import { uploadApi, userApi, itemApi, orderApi, reviewApi, messageApi } from '@/api'
@@ -847,6 +656,7 @@ const loadMyItems = async () => {
 
 // 我的订单相关
 const ordersTab = ref('all')
+const leasesTab = ref('all')
 const loadingOrders = ref(false)
 const myOrders = ref([])
 
@@ -937,14 +747,23 @@ const filteredMyItems = computed(() => {
 })
 
 // 订单筛选
-const pendingOrders = computed(() => myOrders.value.filter(order => order.status === 'pending'))
-const activeOrders = computed(() => myOrders.value.filter(order => order.status === 'active'))
-const completedOrders = computed(() => myOrders.value.filter(order => order.status === 'completed'))
-const cancelledOrders = computed(() => myOrders.value.filter(order => order.status === 'cancelled'))
+// 订单状态分类（基于我的租赁订单）
+const pendingOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'pending'))
+const activeOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'active'))
+const completedOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'completed'))
+const cancelledOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'cancelled'))
+
+// 过滤我的租赁订单（作为租客的订单）
+const myRentalOrders = computed(() => {
+  const uid = userStore.userInfo?.uid
+  if (!uid) return []
+  return myOrders.value.filter(order => order.renter_uid === uid)
+})
 
 const filteredOrders = computed(() => {
-  if (ordersTab.value === 'all') return myOrders.value
-  return myOrders.value.filter(order => order.status === ordersTab.value)
+  const orders = myRentalOrders.value
+  if (ordersTab.value === 'all') return orders
+  return orders.filter(order => order.status === ordersTab.value)
 })
 
 // 只显示接收到的消息（过滤掉自己发送的消息）
@@ -959,6 +778,24 @@ const ownerPendingRequests = computed(() => {
   const uid = userStore.userInfo?.uid
   if (!uid) return []
   return myOrders.value.filter(o => o.status === 'pending' && o.owner_uid === uid)
+})
+
+// 我的出租订单（作为物主的已确认订单，不包括 pending）
+const myLeaseOrders = computed(() => {
+  const uid = userStore.userInfo?.uid
+  if (!uid) return []
+  return myOrders.value.filter(order => order.owner_uid === uid && order.status !== 'pending')
+})
+
+// 出租订单状态分类
+const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active'))
+const completedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'completed'))
+const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'cancelled'))
+
+const filteredLeases = computed(() => {
+  const orders = myLeaseOrders.value
+  if (leasesTab.value === 'all') return orders
+  return orders.filter(order => order.status === leasesTab.value)
 })
 
 const selectedPendingIds = ref([])
@@ -1058,9 +895,13 @@ const getOrderStatusType = (status) => {
 const getOrderStatusText = (status) => {
   const texts = {
     'pending': '待支付',
+    'payment_required': '待支付',
+    'confirmed': '已确认',
     'active': '进行中',
+    'in_progress': '进行中',
     'completed': '已完成',
-    'cancelled': '已取消'
+    'cancelled': '已取消',
+    'rejected': '已拒绝'
   }
   return texts[status] || status
 }
@@ -1086,14 +927,18 @@ const formatRegistrationDate = (dateStr) => {
   return `${year}-${month}-${day}`
 }
 
-// 计算租赁天数
+// 计算租赁天数（闭区间，包括开始和结束日）
 const calculateRentalDays = (startTime, endTime) => {
   if (!startTime || !endTime) return 0
   const start = new Date(startTime)
   const end = new Date(endTime)
-  const diffTime = Math.abs(end - start)
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-  return diffDays || 1
+  // 设置为当天零点，确保计算日期差值
+  start.setHours(0, 0, 0, 0)
+  end.setHours(0, 0, 0, 0)
+  const diffTime = end - start
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+  // 闭区间：如果开始和结束是同一天，也算 1 天
+  return diffDays + 1
 }
 
 // 获取订单物品图片
@@ -1494,10 +1339,50 @@ const contactOwner = async (order) => {
   }
 }
 
+const contactRenter = async (order) => {
+  try {
+    // Send a message to the renter
+    const response = await messageApi.sendMessage({
+      sender_uid: userStore.userInfo.uid,
+      receiver_uid: order.renter_uid,
+      content: `Hi, regarding your rental order ${order.oid}, please feel free to contact me if you have any questions.`
+    })
+
+    if (response && response.status === 'success') {
+      ElMessage.success('已发送消息给租客')
+    }
+
+    // Navigate to messages page
+    router.push({
+      path: '/messages',
+      query: {
+        userId: order.renter_uid,
+        userName: order.renter_name || 'Renter'
+      }
+    })
+  } catch (error) {
+    console.error('Failed to contact renter:', error)
+    ElMessage.error('发送消息失败')
+  }
+}
+
 const handleMenuSelect = (index) => {
   activeTab.value = index
   // 更新URL
   router.push({ query: { tab: index } })
+}
+
+// 重新加载用户信息（确保获取最新数据）
+const refreshUserInfo = async () => {
+  try {
+    if (!userStore.userInfo?.uid) return
+    const response = await userApi.getUserById(userStore.userInfo.uid)
+    if (response && response.status === 'success' && response.data) {
+      userStore.setUserInfo(response.data)
+    }
+  } catch (error) {
+    console.error('刷新用户信息失败:', error)
+  }
 }
 
 const openCard = (tab) => {
@@ -1717,16 +1602,26 @@ const editEmail = async () => {
 
     // 调用API更新邮箱
     const response = await userApi.updateUser(userInfo.value.uid, { email })
+    console.log('[DEBUG] 更新邮箱响应:', response)
+    console.log('[DEBUG] 响应类型:', typeof response)
+    console.log('[DEBUG] 响应内容:', JSON.stringify(response))
+    
     if (response && response.status === 'success') {
+      // 更新本地状态
       userStore.updateUserInfo({ email })
+      // 重新加载用户信息确保同步
+      await refreshUserInfo()
       ElMessage.success('邮箱已更新')
     } else {
-      throw new Error(response?.message || '更新失败')
+      const errorMsg = response?.message || '邮箱更新失败'
+      console.error('[ERROR] 更新失败:', errorMsg, '完整响应:', response)
+      ElMessage.error(errorMsg)
+      throw new Error(errorMsg)
     }
   } catch (error) {
     if (error === 'cancel') return
-    console.error('编辑邮箱失败:', error)
-    ElMessage.error('邮箱更新失败，请重试')
+    console.error('编辑邮箱异常:', error)
+    ElMessage.error(error.message || '邮箱更新失败，请重试')
   }
 }
 
@@ -1751,16 +1646,26 @@ const editPhone = async () => {
 
     // 调用API更新手机号
     const response = await userApi.updateUser(userInfo.value.uid, { phone })
+    console.log('[DEBUG] 更新手机号响应:', response)
+    console.log('[DEBUG] 响应类型:', typeof response)
+    console.log('[DEBUG] 响应内容:', JSON.stringify(response))
+    
     if (response && response.status === 'success') {
+      // 更新本地状态
       userStore.updateUserInfo({ phone })
+      // 重新加载用户信息确保同步
+      await refreshUserInfo()
       ElMessage.success('手机号已更新')
     } else {
-      throw new Error(response?.message || '更新失败')
+      const errorMsg = response?.message || '手机号更新失败'
+      console.error('[ERROR] 更新失败:', errorMsg, '完整响应:', response)
+      ElMessage.error(errorMsg)
+      throw new Error(errorMsg)
     }
   } catch (error) {
     if (error === 'cancel') return
-    console.error('编辑手机号失败:', error)
-    ElMessage.error('手机号更新失败，请重试')
+    console.error('编辑手机号异常:', error)
+    ElMessage.error(error.message || '手机号更新失败，请重试')
   }
 }
 
@@ -1883,7 +1788,7 @@ const formatTime = (timeStr) => {
   return date.toLocaleDateString('zh-CN')
 }
 
-onMounted(() => {
+onMounted(async () => {
   console.log('=== Profile 页面调试信息 ===')
   console.log('userStore.isLoggedIn:', userStore.isLoggedIn)
   console.log('userStore.userInfo:', userStore.userInfo)
@@ -1896,6 +1801,9 @@ onMounted(() => {
     router.push('/login?redirect=/profile')
     return
   }
+
+  // 刷新用户信息以确保获取最新的 phone 和 email
+  await refreshUserInfo()
 
   // 从URL获取tab参数
   if (route.query.tab) {

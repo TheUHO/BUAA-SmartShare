@@ -60,6 +60,7 @@ def get_user_conversations(user_uid, limit=20):
         SELECT
             other_user_uid,
             other_username,
+            other_avatar_url,
             last_message,
             last_message_time,
             unread_count
@@ -73,6 +74,10 @@ def get_user_conversations(user_uid, limit=20):
                     WHEN m.sender_uid = %s THEN u2.username
                     ELSE u1.username
                 END as other_username,
+                CASE
+                    WHEN m.sender_uid = %s THEN u2.avatar_url
+                    ELSE u1.avatar_url
+                END as other_avatar_url,
                 m.content as last_message,
                 m.created_at as last_message_time,
                 (
@@ -102,7 +107,7 @@ def get_user_conversations(user_uid, limit=20):
         LIMIT %s
         """
 
-        conversations = db.execute_query(sql, [user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, limit])
+        conversations = db.execute_query(sql, [user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, user_uid, limit])
         return conversations or []
 
     except Exception as e:

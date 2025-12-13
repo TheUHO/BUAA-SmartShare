@@ -50,9 +50,21 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
     params.append(uid)
     sql = f"UPDATE users SET {', '.join(sets)} WHERE uid = %s"
     db = get_db_manager()
-    result = db.execute_update(sql, tuple(params))
-    # execute_update 直接返回受影响的行数（整数）
-    return result > 0
+    try:
+        # 先检查用户是否存在，以便在更新0行时判断是值未变还是用户不存在
+        check_sql = "SELECT uid FROM users WHERE uid = %s"
+        existing = db.execute_query(check_sql, (uid,))
+        
+        result = db.execute_update(sql, tuple(params))
+        
+        # execute_update 返回受影响的行数
+        # 如果是0，可能是新值和旧值相同，只要用户存在就返回True
+        if result == 0:
+            return len(existing) > 0
+        return result > 0
+    except Exception as e:
+        print(f"[ERROR] update_user exception: {e}")
+        return False
 
 
 def update_privacy(uid: int, privacy: Dict[str, Any]) -> bool:

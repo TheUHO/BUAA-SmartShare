@@ -69,7 +69,7 @@
                     </div>
                     <div class="stat-info">
                       <div class="stat-number">{{ userStats.ordersCount }}</div>
-                      <div class="stat-text">租赁订单</div>
+                      <div class="stat-text">出租订单</div>
                     </div>
                   </div>
                 </el-col>

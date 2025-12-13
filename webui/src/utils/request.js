@@ -33,12 +33,8 @@ request.interceptors.response.use(
   (response) => {
     const res = response.data
     
-    // 如果响应状态不是 success，显示错误消息
-    if (res.status !== 'success') {
-      ElMessage.error(res.message || '请求失败')
-      return Promise.reject(new Error(res.message || '请求失败'))
-    }
-    
+    // 直接返回响应数据，让业务代码自己判断status
+    // 不在这里自动显示错误消息，避免重复提示
     return res
   },
   (error) => {

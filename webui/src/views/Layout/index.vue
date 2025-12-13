@@ -116,10 +116,25 @@
             <template #title>物品列表</template>
           </el-menu-item>
 
-          <el-menu-item index="/orders" v-if="userStore.isLoggedIn">
-            <el-icon><Document /></el-icon>
-            <template #title>我的订单</template>
-          </el-menu-item>
+          <!-- 订单相关菜单组 -->
+          <el-sub-menu index="orders-group" v-if="userStore.isLoggedIn">
+            <template #title>
+              <el-icon><Document /></el-icon>
+              <span>订单管理</span>
+            </template>
+            <el-menu-item index="/orders/my-rentals">
+              <el-icon><ShoppingCart /></el-icon>
+              <template #title>我的租赁</template>
+            </el-menu-item>
+            <el-menu-item index="/orders/my-leases">
+              <el-icon><TrendCharts /></el-icon>
+              <template #title>我的出租</template>
+            </el-menu-item>
+            <el-menu-item index="/orders/rental-requests">
+              <el-icon><Bell /></el-icon>
+              <template #title>收到的申请</template>
+            </el-menu-item>
+          </el-sub-menu>
 
           <el-menu-item index="/messages" v-if="userStore.isLoggedIn">
             <el-icon><ChatLineRound /></el-icon>
@@ -164,7 +179,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, ChatLineRound, Plus, User, Document, Goods, House,
-  ArrowDown, SwitchButton, Expand, Fold
+  ArrowDown, SwitchButton, Expand, Fold, ShoppingCart, TrendCharts, Bell
 } from '@element-plus/icons-vue'
 
 import { useUserStore } from '@/store/user'
@@ -220,7 +235,7 @@ const handleUserCommand = async (command) => {
       router.push('/profile')
       break
     case 'orders':
-      router.push('/orders')
+      router.push('/orders/my-rentals')
       break
     case 'items':
       router.push({ path: '/items', query: { owner: userStore.userId } })
