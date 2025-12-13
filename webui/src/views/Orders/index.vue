@@ -58,6 +58,11 @@
               全部 <el-badge :value="myLeaseOrders.length" class="tab-badge" />
             </span>
           </el-tab-pane>
+          <el-tab-pane label="已确认" name="confirmed">
+            <span slot="label">
+              已确认 <el-badge :value="confirmedLeases.length" type="primary" class="tab-badge" />
+            </span>
+          </el-tab-pane>
           <el-tab-pane label="进行中" name="active">
             <span slot="label">
               进行中 <el-badge :value="activeLeases.length" type="warning" class="tab-badge" />
@@ -336,6 +341,7 @@ const filteredOrders = computed(() => {
 })
 
 // 出租订单状态分类
+const confirmedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'confirmed'))
 const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active'))
 const completedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'completed'))
 const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'cancelled'))

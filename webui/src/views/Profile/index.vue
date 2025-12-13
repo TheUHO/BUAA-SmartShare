@@ -283,12 +283,13 @@
               </div>
 
               <div class="item-actions">
-                <el-button size="small" @click="viewItem(item.iid)">查看</el-button>
-                <el-button size="small" @click="editItem(item.iid)">编辑</el-button>
+                <el-button size="small" @click="viewItem(item.iid)" class="action-btn">查看</el-button>
+                <el-button size="small" @click="editItem(item.iid)" class="action-btn">编辑</el-button>
                 <el-button
                   size="small"
                   :type="item.status === 'available' ? 'warning' : 'success'"
                   @click="toggleItemStatus(item)"
+                  class="action-btn"
                 >
                   {{ item.status === 'available' ? '下架' : '上架' }}
                 </el-button>
@@ -296,6 +297,7 @@
                   size="small"
                   type="danger"
                   @click="deleteItem(item)"
+                  class="action-btn"
                 >
                   删除
                 </el-button>
@@ -654,9 +656,7 @@ const loadMyItems = async () => {
   }
 }
 
-// 我的订单相关
-const ordersTab = ref('all')
-const leasesTab = ref('all')
+// 我的订单相关（仅用于统计数据）
 const loadingOrders = ref(false)
 const myOrders = ref([])
 
@@ -746,94 +746,12 @@ const filteredMyItems = computed(() => {
   return myItems.value.filter(item => item.status === itemsTab.value)
 })
 
-// 订单筛选
-// 订单状态分类（基于我的租赁订单）
-const pendingOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'pending'))
-const activeOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'active'))
-const completedOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'completed'))
-const cancelledOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'cancelled'))
-
-// 过滤我的租赁订单（作为租客的订单）
-const myRentalOrders = computed(() => {
-  const uid = userStore.userInfo?.uid
-  if (!uid) return []
-  return myOrders.value.filter(order => order.renter_uid === uid)
-})
-
-const filteredOrders = computed(() => {
-  const orders = myRentalOrders.value
-  if (ordersTab.value === 'all') return orders
-  return orders.filter(order => order.status === ordersTab.value)
-})
-
 // 只显示接收到的消息（过滤掉自己发送的消息）
 const receivedMessages = computed(() => {
   const uid = userStore.userInfo?.uid
   if (!uid) return []
   return recentMessages.value.filter(msg => msg.receiver_uid === uid)
 })
-
-// 物主的 pending 请求
-const ownerPendingRequests = computed(() => {
-  const uid = userStore.userInfo?.uid
-  if (!uid) return []
-  return myOrders.value.filter(o => o.status === 'pending' && o.owner_uid === uid)
-})
-
-// 我的出租订单（作为物主的已确认订单，不包括 pending）
-const myLeaseOrders = computed(() => {
-  const uid = userStore.userInfo?.uid
-  if (!uid) return []
-  return myOrders.value.filter(order => order.owner_uid === uid && order.status !== 'pending')
-})
-
-// 出租订单状态分类
-const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active'))
-const completedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'completed'))
-const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'cancelled'))
-
-const filteredLeases = computed(() => {
-  const orders = myLeaseOrders.value
-  if (leasesTab.value === 'all') return orders
-  return orders.filter(order => order.status === leasesTab.value)
-})
-
-const selectedPendingIds = ref([])
-
-const bulkConfirmSelected = async () => {
-  if (selectedPendingIds.value.length === 0) return
-  const ids = [...selectedPendingIds.value]
-  try {
-    await Promise.all(ids.map(async (oid) => {
-      await orderApi.confirmOrder(oid)
-      // 更新本地状态
-      const ord = myOrders.value.find(o => o.oid === oid)
-      if (ord) ord.status = 'confirmed'
-    }))
-    ElMessage.success('批量确认完成')
-    selectedPendingIds.value = []
-  } catch (e) {
-    console.error('批量确认失败', e)
-    ElMessage.error('批量确认失败')
-  }
-}
-
-const bulkRejectSelected = async () => {
-  if (selectedPendingIds.value.length === 0) return
-  const ids = [...selectedPendingIds.value]
-  try {
-    await Promise.all(ids.map(async (oid) => {
-      await orderApi.cancelOrder(oid)
-      const ord = myOrders.value.find(o => o.oid === oid)
-      if (ord) ord.status = 'cancelled'
-    }))
-    ElMessage.success('批量拒绝完成')
-    selectedPendingIds.value = []
-  } catch (e) {
-    console.error('批量拒绝失败', e)
-    ElMessage.error('批量拒绝失败')
-  }
-}
 
 // 钱包筛选的交易
 const filteredTransactions = computed(() => {
@@ -2144,6 +2062,15 @@ onMounted(async () => {
   flex-direction: column;
   gap: 8px;
   justify-content: center;
+  width: 60px;
+  flex-shrink: 0;
+}
+
+.my-item-card .action-btn {
+  width: 60px !important;
+  margin: 0 !important;
+  text-align: center;
+  display: block;
 }
 
 /* 订单管理样式 */
