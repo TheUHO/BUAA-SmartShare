@@ -33,12 +33,12 @@ def create_review(oid: int, reviewer_uid: int, reviewee_uid: int, rating: int,
         VALUES (%s, %s, %s, %s, %s, %s)
         """
         
-        result = db_manager.execute_update(sql, (
+        result = db_manager.execute_insert(sql, (
             oid, reviewer_uid, reviewee_uid, rating, comment, is_anonymous
         ))
         
-        if result and result.get('rowcount', 0) > 0:
-            return result.get('lastrowid')
+        if result and result > 0:
+            return result
         
         return None
         
@@ -344,9 +344,10 @@ def check_can_review_order(oid: int, reviewer_uid: int) -> bool:
     try:
         # 检查订单是否存在且已完成
         sql = """
-        SELECT status, renter_uid, owner_uid 
-        FROM orders 
-        WHERE oid = %s
+        SELECT o.status, o.renter_uid, i.owner_uid 
+        FROM orders o
+        LEFT JOIN items i ON o.iid = i.iid
+        WHERE o.oid = %s
         """
         
         result = db_manager.execute_query(sql, (oid,))

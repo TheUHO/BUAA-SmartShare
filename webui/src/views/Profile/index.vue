@@ -600,7 +600,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -804,18 +804,19 @@ const getStatusText = (status) => {
 // 订单状态辅助函数
 const getOrderStatusType = (status) => {
   const types = {
-    'pending': 'danger',
-    'active': 'warning',
-    'completed': 'success',
-    'cancelled': 'info'
+    'pending': 'warning',
+    'confirmed': 'primary',
+    'active': 'success',
+    'in_progress': 'success',
+    'completed': 'info',
+    'cancelled': 'danger'
   }
   return types[status] || ''
 }
 
 const getOrderStatusText = (status) => {
   const texts = {
-    'pending': '待支付',
-    'payment_required': '待支付',
+    'pending': '待确认',
     'confirmed': '已确认',
     'active': '进行中',
     'in_progress': '进行中',
@@ -1457,12 +1458,56 @@ const loadTransactions = async () => {
     loadingTransactions.value = true
     // 调用后端 orders -> transactions 接口
     const uid = userStore.userInfo?.uid
+    console.log('🔄 开始加载交易历史，用户ID:', uid)
+
     const response = await userApi.getTransactionsFromOrders(uid, { limit: 200, offset: 0 })
-    if (response && response.status === 'success') {
-      transactions.value = response.data || []
-    } else {
-      transactions.value = []
+
+    console.log('📊 交易历史API响应 (from orders):', response)
+
+    // 同时尝试另一个交易记录API
+    try {
+      const creditResponse = await userApi.getCreditLogs(uid, { limit: 200, offset: 0 })
+      console.log('📊 信用记录API响应 (credit logs):', creditResponse)
+
+      if (creditResponse && creditResponse.status === 'success' && creditResponse.data) {
+        // 将信用记录合并到交易记录中
+        const creditTransactions = creditResponse.data.map((log, index) => ({
+          id: log.id || `credit-${index}`,
+          type: log.amount > 0 ? 'income' : 'expense',
+          amount: Math.abs(log.amount || 0),
+          description: log.description || log.reason || '余额变动',
+          created_at: log.created_at || log.timestamp,
+          order_id: log.order_id,
+          balance_after: log.balance_after
+        }))
+
+        console.log('💳 转换后的信用记录:', creditTransactions)
+
+        if (response && response.status === 'success' && response.data) {
+          // 合并两种交易记录
+          transactions.value = [...response.data, ...creditTransactions]
+        } else {
+          transactions.value = creditTransactions
+        }
+      } else {
+        console.log('❌ 信用记录API调用失败:', creditResponse)
+        if (response && response.status === 'success') {
+          transactions.value = response.data || []
+        } else {
+          transactions.value = []
+        }
+      }
+    } catch (creditError) {
+      console.error('❌ 信用记录API调用出错:', creditError)
+      if (response && response.status === 'success') {
+        transactions.value = response.data || []
+      } else {
+        transactions.value = []
+      }
     }
+
+    console.log('💳 最终交易记录:', transactions.value.length, '条')
+    console.log('📋 交易记录详情:', transactions.value)
 
     // 计算本月收入和支出
     const now = new Date()
@@ -1511,6 +1556,19 @@ const loadCreditLogs = async () => {
     creditTotal.value = 0
   }
 }
+
+// 监听用户余额更新事件
+const handleBalanceUpdate = (event) => {
+  console.log('💰 收到余额更新事件:', event.detail)
+  console.log('🔄 开始刷新交易历史记录...')
+
+  // 刷新交易历史记录
+  loadTransactions()
+  loadCreditLogs()
+
+  ElMessage.success('余额已更新，交易记录已刷新')
+}
+
 
 // 账户设置相关方法
 const editEmail = async () => {
@@ -1751,6 +1809,14 @@ onMounted(async () => {
   loadCreditLogs()
 
   console.log('Profile 页面加载完成')
+
+  // 添加事件监听器
+  window.addEventListener('userBalanceUpdated', handleBalanceUpdate)
+})
+
+// 清理事件监听器
+onUnmounted(() => {
+  window.removeEventListener('userBalanceUpdated', handleBalanceUpdate)
 })
 </script>
 

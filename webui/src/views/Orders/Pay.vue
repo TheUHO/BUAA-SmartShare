@@ -205,11 +205,10 @@ const formatDate = (dateStr) => {
 const getStatusType = (status) => {
   const statusMap = {
     pending: 'warning',
-    payment_required: 'danger',
-    confirmed: 'success',
-    in_progress: 'info',
-    completed: 'success',
-    cancelled: 'info',
+    confirmed: 'primary',
+    in_progress: 'success',
+    completed: 'info',
+    cancelled: 'danger',
     dispute: 'danger'
   }
   return statusMap[status] || 'info'

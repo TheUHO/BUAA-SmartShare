@@ -120,7 +120,7 @@ def seed_items() -> None:
 
 
 def seed_orders() -> None:
-    now = datetime.utcnow()
+    now = datetime.now(BEIJING_TZ).replace(tzinfo=None)
     rows = [
         (1, 4, 3, now + timedelta(days=1), now + timedelta(days=8), None, 'confirmed', 150.00, 8000.00, 1050.00, None, 0.00, '用于学位论文拍摄', now, now),
         (2, 1, 5, now + timedelta(days=3), now + timedelta(days=10), None, 'pending', 80.00, 5000.00, 560.00, None, 0.00, '暑期项目开发需要', now, now),
@@ -138,7 +138,7 @@ def seed_orders() -> None:
 
 
 def seed_messages() -> None:
-    now = datetime.utcnow()
+    now = datetime.now(BEIJING_TZ).replace(tzinfo=None)
     rows = [
         (1, 2, 3, '您好，MacBook 还有吗？', 'text', 1, now - timedelta(hours=2)),
         (2, 3, 2, '有的，已为您保留。', 'text', 1, now - timedelta(hours=1, minutes=50)),
@@ -159,7 +159,7 @@ def seed_messages() -> None:
 
 
 def seed_reviews() -> None:
-    now = datetime.utcnow()
+    now = datetime.now(BEIJING_TZ).replace(tzinfo=None)
     rows = [
         (1, 1, 3, 2, 5, '非常专业的出租体验，设备状况完美，沟通及时，推荐！', False, now),
         (2, 2, 5, 2, 4, '满意的交易，物品如描述所言，略微有些磨损但可以接受', False, now),
@@ -176,7 +176,7 @@ def seed_reviews() -> None:
 
 
 def seed_credit_logs() -> None:
-    now = datetime.utcnow()
+    now = datetime.now(BEIJING_TZ).replace(tzinfo=None)
     rows = [
         (1, 2, 'reward', 5, '成功完成订单', 1, None, 90, 95, now - timedelta(days=15)),
         (2, 3, 'reward', 5, '给出租方好评', 1, None, 83, 88, now - timedelta(days=14)),

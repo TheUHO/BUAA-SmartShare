@@ -161,9 +161,14 @@
               全部 <el-badge :value="myRentalOrders.length" class="tab-badge" />
             </span>
           </el-tab-pane>
-          <el-tab-pane label="待支付" name="pending">
+          <el-tab-pane label="待确认" name="pending">
             <span slot="label">
-              待支付 <el-badge :value="pendingOrders.length" type="danger" class="tab-badge" />
+              待确认 <el-badge :value="pendingOrders.length" type="warning" class="tab-badge" />
+            </span>
+          </el-tab-pane>
+          <el-tab-pane label="已确认" name="confirmed">
+            <span slot="label">
+              已确认 <el-badge :value="confirmedOrders.length" type="primary" class="tab-badge" />
             </span>
           </el-tab-pane>
           <el-tab-pane label="进行中" name="active">
@@ -224,16 +229,9 @@
               <div class="order-actions">
                 <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
                 <!-- 作为租客的操作 -->
+                <!-- 注意：现在订单创建时已立即支付，不再需要"立即支付"按钮 -->
                 <el-button
-                  v-if="order.status === 'pending'"
-                  size="small"
-                  type="primary"
-                  @click="payOrder(order)"
-                >
-                  立即支付
-                </el-button>
-                <el-button
-                  v-if="order.status === 'pending'"
+                  v-if="order.status === 'pending' && order.renter_uid === userStore.userInfo?.uid"
                   size="small"
                   type="danger"
                   @click="cancelOrder(order)"
@@ -330,6 +328,7 @@ const ownerPendingRequests = computed(() => {
 
 // 订单状态分类（我的租赁）
 const pendingOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'pending'))
+const confirmedOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'confirmed'))
 const activeOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'active'))
 const completedOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'completed'))
 const cancelledOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'cancelled'))
@@ -384,7 +383,21 @@ const formatDate = (dateStr) => {
 
 const formatDateTime = (dateTimeStr) => {
   if (!dateTimeStr) return ''
-  return dateTimeStr.replace('T', ' ').substring(0, 16)
+
+  // 创建Date对象，处理UTC时间
+  const date = new Date(dateTimeStr)
+
+  // 转换为北京时间 (UTC+8)
+  const beijingTime = new Date(date.getTime() + (8 * 60 * 60 * 1000) + (date.getTimezoneOffset() * 60 * 1000))
+
+  // 格式化为 YYYY-MM-DD HH:mm
+  const year = beijingTime.getFullYear()
+  const month = String(beijingTime.getMonth() + 1).padStart(2, '0')
+  const day = String(beijingTime.getDate()).padStart(2, '0')
+  const hours = String(beijingTime.getHours()).padStart(2, '0')
+  const minutes = String(beijingTime.getMinutes()).padStart(2, '0')
+
+  return `${year}-${month}-${day} ${hours}:${minutes}`
 }
 
 const calculateRentalDays = (startTime, endTime) => {
@@ -520,18 +533,19 @@ const bulkRejectSelected = async () => {
 // 订单状态辅助函数
 const getOrderStatusType = (status) => {
   const types = {
-    'pending': 'danger',
-    'active': 'warning',
-    'completed': 'success',
-    'cancelled': 'info'
+    'pending': 'warning',
+    'confirmed': 'primary',
+    'active': 'success',
+    'in_progress': 'success',
+    'completed': 'info',
+    'cancelled': 'danger'
   }
   return types[status] || ''
 }
 
 const getOrderStatusText = (status) => {
   const texts = {
-    'pending': '待支付',
-    'payment_required': '待支付',
+    'pending': '待确认',
     'confirmed': '已确认',
     'active': '进行中',
     'in_progress': '进行中',
@@ -549,31 +563,21 @@ const goToItems = () => {
 
 const viewOrderDetail = (order) => {
   if (order && order.oid) {
-    router.push(`/orders/${order.oid}`)
+    // 传递当前标签页信息，以便返回时能正确跳转
+    const fromTab = currentTab.value === 'my-rentals' ? 'my-rentals' : 'my-leases'
+    router.push({
+      path: `/orders/${order.oid}`,
+      query: { from: fromTab }
+    })
   }
 }
 
+// 注意：这个函数已不再使用，因为订单创建时已立即支付
 const payOrder = async (order) => {
-  try {
-    await ElMessageBox.confirm(`确定支付 ¥${order.total_amount} 吗?`, '支付确认', {
-      confirmButtonText: '确认支付',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-
-    const resp = await orderApi.payOrder(order.oid)
-    if (resp && resp.status === 'success') {
-      order.status = resp.data && resp.data.order ? resp.data.order.status : 'active'
-      ElMessage.success('支付成功')
-      await loadMyOrders()
-    } else {
-      ElMessage.error('支付失败')
-    }
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('支付失败:', error)
-    }
-  }
+  // 订单创建时已立即支付，不再需要单独的支付功能
+  // 保留此函数是为了代码兼容性，但实际上不会被调用
+  console.log('⚠️ payOrder函数被调用，但订单在创建时已立即支付')
+  ElMessage.info('订单在创建时已立即支付，无需再次支付')
 }
 
 const completeOrder = async (order) => {
@@ -638,13 +642,15 @@ const reviewOrder = async (order) => {
     const reviewData = {
       oid: order.oid,
       reviewer_uid: userStore.userInfo.uid,
-      reviewee_uid: order.owner_uid,
+      reviewee_uid: order.item_uid || order.owner_uid,
       rating: rating,
       comment: comment,
       is_anonymous: false
     }
 
+    console.log('Review data being sent:', reviewData)
     const response = await reviewApi.createReview(reviewData)
+    console.log('Review response:', response)
     if (response && response.status === 'success') {
       ElMessage.success('评价提交成功')
       order.reviewed = true
@@ -654,7 +660,14 @@ const reviewOrder = async (order) => {
   } catch (error) {
     if (error !== 'cancel') {
       console.error('Review submission error:', error)
-      ElMessage.error('提交评价失败')
+      if (error.response) {
+        console.error('Error response data:', error.response.data)
+        console.error('Error response status:', error.response.status)
+        const errorMessage = error.response.data?.message || error.response.data?.error || '提交评价失败'
+        ElMessage.error(errorMessage)
+      } else {
+        ElMessage.error('提交评价失败')
+      }
     }
   }
 }
@@ -879,9 +892,17 @@ onMounted(() => {
 
 .order-actions {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.order-actions .el-button {
+  width: 100px !important;
+  margin: 0 !important;
+  text-align: center;
+  display: block;
 }
 
 .order-footer {

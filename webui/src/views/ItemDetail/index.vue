@@ -117,11 +117,24 @@
                   <el-form-item label="总费用">
                     <span class="total-cost">¥{{ totalCost }}</span>
                   </el-form-item>
+                  <el-form-item label="账户余额" v-if="userStore.isLoggedIn">
+                    <span :class="userStore.coin >= totalCost ? 'balance-sufficient' : 'balance-insufficient'">
+                      ¥{{ userStore.coin || 0 }}
+                    </span>
+                    <el-tooltip v-if="userStore.coin < totalCost" content="余额不足，无法创建订单" placement="top">
+                      <el-icon class="balance-warning"><Warning /></el-icon>
+                    </el-tooltip>
+                  </el-form-item>
                 </el-form>
               </div>
               <div class="action-buttons">
-                <el-button type="primary" size="large" @click="handleRent">
-                  立即租用
+                <el-button
+                  type="primary"
+                  size="large"
+                  @click="handleRent"
+                  :disabled="userStore.isLoggedIn && userStore.coin < totalCost"
+                >
+                  {{ userStore.isLoggedIn && userStore.coin < totalCost ? '余额不足' : '立即租用' }}
                 </el-button>
                 <el-button size="large" @click="handleContact">
                   联系出租方
@@ -245,7 +258,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Star } from '@element-plus/icons-vue'
+import { Star, Warning } from '@element-plus/icons-vue'
 import { itemApi, orderApi, reviewApi, messageApi } from '@/api'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
@@ -479,13 +492,22 @@ const handleRent = async () => {
     return
   }
 
+  // Check user balance
+  const userBalance = userStore.coin || 0
+  const totalCostValue = totalCost.value
+
+  if (userBalance < totalCostValue) {
+    ElMessage.error(`账户余额不足！当前余额：¥${userBalance}，需要：¥${totalCostValue}`)
+    return
+  }
+
   try {
     // 显示租用确认弹窗
     const { value: rentalData } = await ElMessageBox.prompt(
       '',
       '确认租用',
       {
-        confirmButtonText: '确认',
+        confirmButtonText: '确认支付',
         cancelButtonText: '取消',
         inputType: 'textarea',
         inputPlaceholder: '请输入备注（可选）',
@@ -499,8 +521,10 @@ const handleRent = async () => {
             <p style="margin: 8px 0;"><strong>租用天数：</strong>${rentalForm.value.days} 天</p>
             <p style="margin: 8px 0;"><strong>日租金：</strong>¥${itemInfo.value.price}</p>
             <p style="margin: 8px 0;"><strong>押金：</strong>¥${itemInfo.value.deposit}</p>
-            <p style="margin: 8px 0; color: #E6A23C; font-size: 16px; font-weight: bold;"><strong>总费用：</strong>¥${totalCost.value}</p>
-            <p style="margin-top: 15px; color: #909399; font-size: 13px;">如有备注请在下方填写，否则可留空</p>
+            <p style="margin: 8px 0; color: #409EFF;"><strong>账户余额：</strong>¥${userBalance}</p>
+            <p style="margin: 8px 0; color: #E6A23C; font-size: 16px; font-weight: bold;"><strong>总费用：</strong>¥${totalCostValue}</p>
+            <p style="margin: 8px 0; color: #67C23A;"><strong>支付后余额：</strong>¥${userBalance - totalCostValue}</p>
+            <p style="margin-top: 15px; color: #909399; font-size: 13px;">确认后将立即从您的账户扣除费用，请在下方填写备注（可选）</p>
           </div>
         `
       }
@@ -519,44 +543,134 @@ const handleRent = async () => {
       daily_rent: itemInfo.value.price,
       deposit: itemInfo.value.deposit,
       total_rent: itemInfo.value.price * rentalForm.value.days,
+      total_amount: totalCostValue,  // 总金额（押金 + 总租金）
       remark: rentalData || ''
     }
 
-    // Call create order API
-    const response = await orderApi.createOrder(orderData)
+    // 订单创建时会立即支付
+    const orderDataWithPayment = {
+      ...orderData,
+      require_immediate_payment: true,
+      payment_method: 'balance'
+    }
 
-    // 尝试自动发起支付（如果租客余额足够，后端会扣款并确认订单）
-    try {
-      const createdOrder = response && response.data ? response.data : null
+    const response = await orderApi.createOrder(orderDataWithPayment)
+
+    console.log('📦 创建订单响应:', response)
+
+    if (response && response.status === 'success') {
+      const createdOrder = response.data
       const oid = createdOrder ? createdOrder.oid : null
+
+      console.log('🆔 订单ID:', oid, '订单状态:', createdOrder?.status)
+
       if (oid) {
+        // 立即支付订单（从余额扣除）
         try {
-          const payResp = await orderApi.payOrder(oid)
+          // 传递正确的支付信息给后端
+          const paymentData = {
+            payment_method: 'balance',
+            amount: totalCostValue,         // 明确传递支付金额（押金 + 总租金）
+            deposit_amount: itemInfo.value.deposit,  // 押金金额
+            rent_amount: itemInfo.value.price * rentalForm.value.days,  // 租金金额
+            keep_pending_status: true       // 要求支付后保持pending状态
+          }
+
+          console.log('💳 支付请求数据:', paymentData)
+          console.log('💳 详细金额分解:', {
+            '总金额': totalCostValue,
+            '押金': itemInfo.value.deposit,
+            '租金': itemInfo.value.price * rentalForm.value.days,
+            '押金+租金': itemInfo.value.deposit + (itemInfo.value.price * rentalForm.value.days)
+          })
+
+          const payResp = await orderApi.payOrder(oid, paymentData)
+
+          console.log('💳 支付响应:', payResp)
+        console.log('📋 支付后订单状态:', payResp.data?.order?.status)
+        console.log('📋 支付详情:', payResp.data?.payment)
+
           if (payResp && payResp.status === 'success') {
-            ElMessage.success('订单已支付成功！等待出租方确认。')
-          } else if (payResp && payResp.status === 'error' && payResp.message) {
-            ElMessage.warning('订单已创建，但支付未完成：' + payResp.message)
+            console.log('✅ 支付成功')
+
+            // 记录支付结果信息用于调试
+            const orderStatus = payResp.data?.order?.status
+            const paymentDetails = payResp.data?.payment
+            const deductedAmount = paymentDetails?.total_amount || 0
+            const expectedAmount = totalCostValue
+            const newBalance = paymentDetails?.renter_coin_after
+
+            console.log('📋 支付结果:', {
+              '订单状态': orderStatus,
+              '预期扣款': expectedAmount,
+              '实际扣款': deductedAmount,
+              '差额': Math.abs(deductedAmount - expectedAmount),
+              '新余额': newBalance,
+              '支付详情': paymentDetails
+            })
+
+            // 验证后端行为是否符合预期
+            const issues = []
+
+            if (orderStatus === 'confirmed') {
+              issues.push('订单状态被错误改为confirmed（应保持pending）')
+            }
+
+            if (Math.abs(deductedAmount - expectedAmount) > 0.01) {
+              issues.push(`扣款金额错误：预期¥${expectedAmount}，实际¥${deductedAmount}`)
+            }
+
+            // 更新用户余额
+            if (newBalance !== undefined) {
+              console.log('💰 更新用户余额:', newBalance)
+              userStore.updateUserCoin(newBalance)
+            }
+
+            // 触发全局事件，通知其他组件用户信息已更新
+            window.dispatchEvent(new CustomEvent('userBalanceUpdated', {
+              detail: {
+                newBalance: newBalance,
+                orderId: oid,
+                amount: totalCostValue,
+                actualDeducted: deductedAmount
+              }
+            }))
+
+            if (issues.length > 0) {
+              console.error('❌ 后端API存在以下问题:', issues)
+              ElMessage.warning(`支付完成，但检测到问题：${issues.join('；')}`)
+            } else {
+              console.log('✅ 后端API行为完全正确')
+              ElMessage.success('支付成功！订单创建完成，等待出租方确认。')
+            }
+
+            router.push('/orders/my-rentals')
+            return
           } else {
-            // fallback: show generic success
-            ElMessage.success('订单创建成功！请在订单页面完成支付。')
+            // 支付失败，取消订单
+            await orderApi.cancelOrder(oid, '支付失败，自动取消订单')
+            ElMessage.error(`支付失败：${payResp?.message || '未知错误'}，订单已取消`)
+            return
           }
         } catch (payErr) {
-          // 详细处理支付错误
-          console.error('支付失败详情:', payErr)
-          if (payErr.response) {
-            const errorMsg = payErr.response.data?.message || '支付失败'
-            ElMessage.warning(`订单已创建，但支付失败：${errorMsg}。请在订单页面重新支付。`)
-          } else if (payErr.request) {
-            ElMessage.warning('订单已创建，但无法连接到支付服务。请稍后在订单页面重新支付。')
-          } else {
-            ElMessage.warning('订单已创建，但支付过程中出现问题。请在订单页面检查并支付。')
+          console.error('支付失败:', payErr)
+
+          // 支付失败，取消订单
+          try {
+            await orderApi.cancelOrder(oid, '支付失败，自动取消订单')
+          } catch (cancelErr) {
+            console.error('取消订单失败:', cancelErr)
           }
+
+          const errorMsg = payErr.response?.data?.message || payErr.message || '支付过程中出现错误'
+          ElMessage.error(`支付失败：${errorMsg}，订单已自动取消`)
+          return
         }
       } else {
-        ElMessage.success('订单创建成功！请在订单页面完成支付。')
+        ElMessage.error('创建订单失败：未获取到订单ID')
       }
-    } catch (err) {
-      console.error('订单创建后处理失败:', err)
+    } else {
+      ElMessage.error(`创建订单失败：${response?.message || '未知错误'}`)
     }
 
     router.push('/orders')
@@ -806,6 +920,23 @@ onMounted(() => {
   font-size: 16px;
   font-weight: 500;
   color: #409eff;
+}
+
+.balance-sufficient {
+  font-size: 16px;
+  font-weight: 500;
+  color: #67c23a;
+}
+
+.balance-insufficient {
+  font-size: 16px;
+  font-weight: 500;
+  color: #f56c6c;
+}
+
+.balance-warning {
+  margin-left: 8px;
+  color: #e6a23c;
 }
 
 /* 出租方信息 */

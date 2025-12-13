@@ -262,7 +262,11 @@ def pay_order(request, oid):
             }, status=400)
 
         renter_uid = order.get('renter_uid')
-        amount = float(order.get('total_rent', 0))
+        
+        # 修复：扣除押金+租金，而不是只扣除租金
+        deposit = float(order.get('deposit', 0))
+        total_rent = float(order.get('total_rent', 0))
+        amount = deposit + total_rent  # 总扣款金额 = 押金 + 租金
 
         # 确保我们有 owner_uid（有时 order 中未包含，需要从 items 表查）
         owner_uid = order.get('owner_uid') or None
@@ -284,19 +288,40 @@ def pay_order(request, oid):
             }, status=404)
 
         user_coin = float(user.get('coin', 0))
+        
+        print(f"[DEBUG] 支付订单 {oid}")
+        print(f"[DEBUG] 租户ID: {renter_uid}, 当前余额: {user_coin}")
+        print(f"[DEBUG] 押金: {deposit}, 租金: {total_rent}, 总扣款: {amount}")
 
         # 检查余额是否足够
         if user_coin < amount:
             return JsonResponse({
                 'status': 'error',
-                'message': f'平台货币不足，需要{amount}，当前余额{user_coin}',
+                'message': f'平台货币不足，需要{amount}（押金{deposit}+租金{total_rent}），当前余额{user_coin}',
                 'current_coin': user_coin,
-                'required': amount
+                'required': amount,
+                'deposit': deposit,
+                'rent': total_rent
             }, status=400)
 
         # 扣除租户的平台货币
         new_coin_renter = user_coin - amount
-        user_db.update_user(renter_uid, {'coin': new_coin_renter})
+        print(f"[DEBUG] 扣款前余额: {user_coin}, 扣款后余额: {new_coin_renter}")
+        
+        update_result = user_db.update_user(renter_uid, {'coin': new_coin_renter})
+        print(f"[DEBUG] 更新租户余额结果: {update_result}")
+        
+        # 验证更新是否成功
+        updated_user = user_db.get_user_by_id(renter_uid)
+        actual_coin = float(updated_user.get('coin', 0)) if updated_user else 0
+        print(f"[DEBUG] 更新后实际余额: {actual_coin}")
+        
+        if abs(actual_coin - new_coin_renter) > 0.01:
+            print(f"[ERROR] 余额更新失败！期望: {new_coin_renter}, 实际: {actual_coin}")
+            return JsonResponse({
+                'status': 'error',
+                'message': f'余额更新失败，请联系管理员。期望余额: {new_coin_renter}, 实际余额: {actual_coin}'
+            }, status=500)
 
         # 增加物主的平台货币（仅计租金部分，押金暂不计入）
         owner = user_db.get_user_by_id(owner_uid) if owner_uid else None
@@ -322,37 +347,42 @@ def pay_order(request, oid):
         new_coin_owner = owner_coin + owner_receive
         if owner_uid:
             try:
-                user_db.update_user(owner_uid, {'coin': new_coin_owner})
+                print(f"[DEBUG] 物主ID: {owner_uid}, 当前余额: {owner_coin}, 增加: {owner_receive}, 新余额: {new_coin_owner}")
+                owner_update_result = user_db.update_user(owner_uid, {'coin': new_coin_owner})
+                print(f"[DEBUG] 更新物主余额结果: {owner_update_result}")
             except Exception as e:
                 # 不阻塞支付成功，但记录错误
-                print(f"更新物主余额失败: {e}")
+                print(f"[ERROR] 更新物主余额失败: {e}")
 
-        # 更新订单状态为已支付
-        success = db.confirm_order(oid)  # 支付成功后自动确认订单
+        # 修复：支付后不自动确认订单，保持pending状态等待物主确认
+        # 只需要更新支付时间，不改变订单状态
+        try:
+            mgr = get_db_manager()
+            # 可以记录支付时间，但不改变status
+            mgr.execute_update(
+                "UPDATE orders SET updated_at = NOW() WHERE oid = %s",
+                (oid,)
+            )
+        except Exception as e:
+            print(f"更新订单时间失败: {e}")
 
-        if success:
-            updated_order = db.get_order_by_id(oid)
-            return JsonResponse({
-                'status': 'success',
-                'message': '支付成功',
-                'data': {
-                    'order': updated_order,
-                    'payment': {
-                        'amount': amount,
-                        'renter_coin_after': new_coin_renter,
-                        'owner_coin_after': new_coin_owner
-                    }
+        # 获取更新后的订单信息
+        updated_order = db.get_order_by_id(oid)
+        
+        return JsonResponse({
+            'status': 'success',
+            'message': '支付成功，等待物主确认',
+            'data': {
+                'order': updated_order,
+                'payment': {
+                    'total_amount': amount,
+                    'deposit': deposit,
+                    'rent': total_rent,
+                    'renter_coin_after': new_coin_renter,
+                    'owner_coin_after': new_coin_owner
                 }
-            })
-        else:
-            # 支付失败则回滚
-            user_db.update_user(renter_uid, {'coin': user_coin})
-            user_db.update_user(owner_uid, {'coin': owner_coin})
-
-            return JsonResponse({
-                'status': 'error',
-                'message': '支付处理失败'
-            }, status=500)
+            }
+        })
 
     except ValueError:
         return JsonResponse({

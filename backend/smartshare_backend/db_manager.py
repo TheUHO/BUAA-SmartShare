@@ -136,11 +136,25 @@ class DatabaseManager:
         :return: 受影响的行数
         """
         try:
+            print(f"[DEBUG] execute_update - SQL: {sql}")
+            print(f"[DEBUG] execute_update - Params: {params}")
             with self.get_cursor(commit=True) as cursor:
                 result = cursor.execute(sql, params)
-                return cursor.rowcount
+                rowcount = cursor.rowcount
+                print(f"[DEBUG] execute_update - Execute result: {result}, Rowcount: {rowcount}")
+                
+            # 强制确保提交
+            conn = self.get_connection()
+            if not conn.get_autocommit():
+                print(f"[DEBUG] execute_update - 手动提交事务")
+                conn.commit()
+                
+            return rowcount
         except Exception as e:
             logger.error(f"更新执行失败: {sql}, 参数: {params}, 错误: {e}")
+            print(f"[ERROR] execute_update - Exception: {e}")
+            import traceback
+            traceback.print_exc()
             raise
     
     def execute_insert(self, sql, params=None):

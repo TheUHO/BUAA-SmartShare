@@ -77,7 +77,9 @@ export const useUserStore = defineStore('user', {
     // 更新用户货币余额
     updateUserCoin(newCoin) {
       if (this.userInfo) {
-        this.userInfo.coin = newCoin
+        // 创建新对象以触发Vue响应式更新
+        this.userInfo = { ...this.userInfo, coin: newCoin }
+        console.log('💰 用户余额已更新:', newCoin)
       }
     }
   },

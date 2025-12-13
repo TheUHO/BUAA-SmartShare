@@ -20,21 +20,22 @@
 
         <!-- 物品信息 -->
         <div class="item-info">
-          <img 
-            :src="order.item_image || '/src/assets/images/item-placeholder.jpg'" 
-            :alt="order.item_title" 
+          <img
+            :src="getItemImage(order)"
+            :alt="order.item_title"
             class="item-image"
+            @error="handleImageError"
           />
           <div class="item-details">
-            <h2>{{ order.item_title }}</h2>
-            <p class="item-desc">{{ order.item_description }}</p>
+            <h2>{{ order.item_title || order.item_name }}</h2>
+            <p class="item-desc">{{ getItemDescription(order) }}</p>
           </div>
         </div>
 
         <!-- 租期信息 -->
         <div class="rental-info">
           <h3>租期信息</h3>
-          <div class="info-grid">
+          <div class="info-flex">
             <div class="info-item">
               <label>开始时间：</label>
               <span>{{ formatDateTime(order.start_time) }}</span>
@@ -110,7 +111,7 @@
               <div class="timeline-content">
                 <div class="timeline-title">完成归还</div>
                 <div class="timeline-time" v-if="order.status === 'completed'">
-                  {{ formatDateTime(order.end_time) }}
+                  {{ formatDateTime(order.actual_return_time || order.end_time) }}
                 </div>
               </div>
             </div>
@@ -221,12 +222,28 @@ const oid = route.params.oid
 
 // 方法
 const goBack = () => {
-  router.push('/orders')
+  const from = route.query.from
+  if (from === 'my-rentals' || from === 'my-leases') {
+    router.push(`/orders/${from}`)
+  } else {
+    // 默认返回我的租赁
+    router.push('/orders/my-rentals')
+  }
 }
 
 const formatDateTime = (dateString) => {
   if (!dateString) return ''
-  return new Date(dateString).toLocaleString('zh-CN')
+  const date = new Date(dateString)
+  // 确保转换为北京时间
+  const beijingTime = new Date(date.getTime() + (8 * 60 * 60 * 1000) + (date.getTimezoneOffset() * 60 * 1000))
+  return beijingTime.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).replace(/\//g, '-')
 }
 
 const getRentalDays = (startTime, endTime) => {
@@ -240,7 +257,7 @@ const getRentalDays = (startTime, endTime) => {
 const getStatusType = (status) => {
   const statusMap = {
     pending: 'warning',
-    confirmed: 'primary', 
+    confirmed: 'primary',
     in_progress: 'success',
     completed: 'info',
     cancelled: 'danger'
@@ -252,11 +269,57 @@ const getStatusText = (status) => {
   const statusMap = {
     pending: '待确认',
     confirmed: '已确认',
-    in_progress: '进行中', 
+    in_progress: '进行中',
     completed: '已完成',
     cancelled: '已取消'
   }
   return statusMap[status] || status
+}
+
+// 获取物品图片
+const getItemImage = (order) => {
+  // 先使用数据库中存在的图片URL作为默认图
+  const defaultImage = 'https://api.dicebear.com/7.x/shapes/svg?seed=item'
+
+  // 尝试多种可能的字段名
+  if (order.image_urls && Array.isArray(order.image_urls) && order.image_urls.length > 0) {
+    return order.image_urls[0]
+  }
+  if (order.item_image) {
+    return order.item_image
+  }
+  if (order.image_url) {
+    return order.image_url
+  }
+
+  // 如果没有图片，使用一个默认的占位图
+  return defaultImage
+}
+
+// 获取物品描述
+const getItemDescription = (order) => {
+  // 尝试多种可能的字段名
+  if (order.item_description) {
+    return order.item_description
+  }
+  if (order.description) {
+    return order.description
+  }
+  if (order.item_desc) {
+    return order.item_desc
+  }
+  // 如果没有物品描述，使用订单备注
+  if (order.remark) {
+    return `订单备注：${order.remark}`
+  }
+  // 显示更友好的默认信息
+  return '无备注'
+}
+
+// 处理图片加载错误
+const handleImageError = (event) => {
+  console.log('图片加载失败，使用备用占位图')
+  event.target.src = 'https://api.dicebear.com/7.x/shapes/svg?seed=error'
 }
 
 // 加载订单详情
@@ -446,38 +509,67 @@ onMounted(() => {
   color: #606266;
 }
 
+.info-flex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
 .info-item {
   display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
+  align-items: center;
+  padding: 6px 0;
+  min-height: 26px;
+  flex: 1;
+  min-width: 180px;
 }
 
 .info-item label {
   color: #909399;
   font-weight: 500;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.info-item span {
+  color: #303133;
+  text-align: right;
+  word-break: break-all;
+  flex: 1;
+  min-width: 0; /* 确保span可以正确收缩 */
 }
 
 .contact-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
 .contact-item {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   padding: 8px 0;
+  min-height: 28px;
 }
 
 .contact-item label {
   color: #909399;
   font-weight: 500;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.contact-item span {
+  color: #303133;
+  text-align: right;
+  word-break: break-all;
+  flex: 1;
 }
 
 .fee-list {

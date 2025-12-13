@@ -49,6 +49,11 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
         return False
     params.append(uid)
     sql = f"UPDATE users SET {', '.join(sets)} WHERE uid = %s"
+    
+    print(f"[DEBUG] update_user - uid: {uid}, updates: {updates}")
+    print(f"[DEBUG] SQL: {sql}")
+    print(f"[DEBUG] Params: {params}")
+    
     db = get_db_manager()
     try:
         # 先检查用户是否存在，以便在更新0行时判断是值未变还是用户不存在
@@ -56,6 +61,7 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
         existing = db.execute_query(check_sql, (uid,))
         
         result = db.execute_update(sql, tuple(params))
+        print(f"[DEBUG] update_user - 受影响行数: {result}")
         
         # execute_update 返回受影响的行数
         # 如果是0，可能是新值和旧值相同，只要用户存在就返回True
@@ -64,6 +70,8 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
         return result > 0
     except Exception as e:
         print(f"[ERROR] update_user exception: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
 
