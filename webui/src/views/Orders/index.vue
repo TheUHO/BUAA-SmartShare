@@ -342,13 +342,17 @@ const filteredOrders = computed(() => {
 
 // 出租订单状态分类
 const confirmedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'confirmed'))
-const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active'))
+const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active' || order.status === 'in_progress'))
 const completedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'completed'))
 const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'cancelled'))
 
 const filteredLeases = computed(() => {
   const orders = myLeaseOrders.value
   if (leasesTab.value === 'all') return orders
+  if (leasesTab.value === 'active') {
+    // 进行中包括 'active' 和 'in_progress' 两种状态
+    return orders.filter(order => order.status === 'active' || order.status === 'in_progress')
+  }
   return orders.filter(order => order.status === leasesTab.value)
 })
 

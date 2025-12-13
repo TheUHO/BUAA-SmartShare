@@ -287,16 +287,18 @@
                 <el-button size="small" @click="editItem(item.iid)" class="action-btn">编辑</el-button>
                 <el-button
                   size="small"
-                  :type="item.status === 'available' ? 'warning' : 'success'"
+                  :type="item.status === 'available' ? 'warning' : (item.status === 'rented' ? 'info' : 'success')"
                   @click="toggleItemStatus(item)"
+                  :disabled="item.status === 'rented'"
                   class="action-btn"
                 >
-                  {{ item.status === 'available' ? '下架' : '上架' }}
+                  {{ item.status === 'available' ? '下架' : (item.status === 'rented' ? '已租出' : '上架') }}
                 </el-button>
                 <el-button
                   size="small"
                   type="danger"
                   @click="deleteItem(item)"
+                  :disabled="item.status === 'rented'"
                   class="action-btn"
                 >
                   删除
@@ -1012,6 +1014,12 @@ const editItem = (iid) => {
 
 const toggleItemStatus = async (item) => {
   try {
+    // 已租出的物品不允许切换状态
+    if (item.status === 'rented') {
+      ElMessage.warning('该物品正在租借中，无法修改状态')
+      return
+    }
+
     const action = item.status === 'available' ? '下架' : '上架'
     await ElMessageBox.confirm(`确定要${action}该物品吗?`, '提示', {
       confirmButtonText: '确定',
@@ -1037,6 +1045,12 @@ const toggleItemStatus = async (item) => {
 
 const deleteItem = async (item) => {
   try {
+    // 已租出的物品不允许删除
+    if (item.status === 'rented') {
+      ElMessage.warning('该物品正在租借中，无法删除')
+      return
+    }
+
     await ElMessageBox.confirm('确定要删除该物品吗? 此操作不可恢复。', '警告', {
       confirmButtonText: '确定删除',
       cancelButtonText: '取消',
