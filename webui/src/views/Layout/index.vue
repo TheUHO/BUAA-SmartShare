@@ -36,9 +36,9 @@
           <template v-if="userStore.isLoggedIn">
             <!-- 消息通知 -->
             <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="message-badge">
-              <el-button 
+              <el-button
                 link
-                :icon="ChatLineRound" 
+                :icon="ChatLineRound"
                 @click="goToMessages"
                 class="nav-button"
               >
@@ -47,14 +47,14 @@
             </el-badge>
 
             <!-- 发布物品 -->
-            <el-button 
-              type="primary" 
-              :icon="Plus" 
-              @click="goToPublish"
-              class="publish-button"
-            >
-              发布物品
-            </el-button>
+            <router-link to="/publish" class="publish-button">
+              <el-button
+                type="primary"
+                :icon="Plus"
+              >
+                发布物品
+              </el-button>
+            </router-link>
 
             <!-- 用户菜单 -->
             <el-dropdown @command="handleUserCommand" class="user-dropdown">
@@ -83,7 +83,7 @@
               </template>
             </el-dropdown>
           </template>
-          
+
           <template v-else>
             <el-button link @click="goToLogin" class="nav-button">
               登录
@@ -110,7 +110,7 @@
             <el-icon><House /></el-icon>
             <template #title>首页</template>
           </el-menu-item>
-          
+
           <el-menu-item index="/items">
             <el-icon><Goods /></el-icon>
             <template #title>物品列表</template>
@@ -149,7 +149,7 @@
 
         <!-- 折叠按钮 -->
         <div class="collapse-button">
-          <el-button 
+          <el-button
             link
             :icon="appStore.sidebarCollapsed ? Expand : Fold"
             @click="toggleSidebar"
@@ -247,7 +247,7 @@ const handleUserCommand = async (command) => {
           cancelButtonText: '取消',
           type: 'warning'
         })
-        
+
         userStore.logout()
         ElMessage.success('已退出登录')
         router.push('/home')
@@ -281,13 +281,13 @@ const fetchUnreadCount = async () => {
 onMounted(() => {
   // 初始化分类数据
   appStore.fetchCategories()
-  
+
   // 获取未读消息数量
   fetchUnreadCount()
-  
+
   // 监听未读消息刷新事件
   window.addEventListener('refreshUnreadCount', fetchUnreadCount)
-  
+
   // 定时刷新未读消息数量
   setInterval(fetchUnreadCount, 30000) // 每30秒刷新一次
 })

@@ -20,9 +20,9 @@
 
         <!-- 物品信息 -->
         <div class="item-info">
-          <img 
-            :src="order.item_image || '/src/assets/images/item-placeholder.jpg'" 
-            :alt="order.item_title" 
+          <img
+            :src="getOrderImage(order)"
+            :alt="order.item_title"
             class="item-image"
           />
           <div class="item-details">
@@ -84,7 +84,7 @@
                 <div class="timeline-time">{{ formatDateTime(order.created_at) }}</div>
               </div>
             </div>
-            
+
             <div class="timeline-item" :class="{ active: ['confirmed', 'in_progress', 'completed'].includes(order.status) }">
               <div class="timeline-dot"></div>
               <div class="timeline-content">
@@ -94,7 +94,7 @@
                 </div>
               </div>
             </div>
-            
+
             <div class="timeline-item" :class="{ active: ['in_progress', 'completed'].includes(order.status) }">
               <div class="timeline-dot"></div>
               <div class="timeline-content">
@@ -104,7 +104,7 @@
                 </div>
               </div>
             </div>
-            
+
             <div class="timeline-item" :class="{ active: order.status === 'completed' }">
               <div class="timeline-dot"></div>
               <div class="timeline-content">
@@ -149,19 +149,19 @@
           <!-- 待确认状态的操作 -->
           <template v-if="order.status === 'pending'">
             <!-- 租客可以取消订单 -->
-            <el-button 
+            <el-button
               v-if="order.renter_uid === userStore.userInfo?.uid"
-              type="danger" 
+              type="danger"
               :loading="processing"
               @click="handleCancelOrder"
             >
               取消订单
             </el-button>
-            
+
             <!-- 出租方可以确认订单 -->
-            <el-button 
+            <el-button
               v-if="order.owner_uid === userStore.userInfo?.uid"
-              type="primary" 
+              type="primary"
               :loading="processing"
               @click="handleConfirmOrder"
             >
@@ -170,9 +170,9 @@
           </template>
 
           <!-- 已确认状态的操作 -->
-          <el-button 
-            v-if="order.status === 'confirmed'" 
-            type="success" 
+          <el-button
+            v-if="order.status === 'confirmed'"
+            type="success"
             :loading="processing"
             @click="handleStartRental"
           >
@@ -180,9 +180,9 @@
           </el-button>
 
           <!-- 进行中状态的操作 -->
-          <el-button 
-            v-if="order.status === 'in_progress'" 
-            type="warning" 
+          <el-button
+            v-if="order.status === 'in_progress'"
+            type="warning"
             :loading="processing"
             @click="handleCompleteReturn"
           >
@@ -240,7 +240,7 @@ const getRentalDays = (startTime, endTime) => {
 const getStatusType = (status) => {
   const statusMap = {
     pending: 'warning',
-    confirmed: 'primary', 
+    confirmed: 'primary',
     in_progress: 'success',
     completed: 'info',
     cancelled: 'danger'
@@ -248,11 +248,31 @@ const getStatusType = (status) => {
   return statusMap[status] || 'info'
 }
 
+const getOrderImage = (ord) => {
+  try {
+    if (ord?.item_image_urls) {
+      const parsed = typeof ord.item_image_urls === 'string'
+        ? JSON.parse(ord.item_image_urls)
+        : ord.item_image_urls
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed[0]
+      }
+    }
+  } catch (e) {
+    console.warn('解析订单图片失败', e)
+  }
+
+  if (ord?.item_image) return ord.item_image
+  if (ord?.image_url) return ord.image_url
+
+  return '/placeholder.jpg'
+}
+
 const getStatusText = (status) => {
   const statusMap = {
     pending: '待确认',
     confirmed: '已确认',
-    in_progress: '进行中', 
+    in_progress: '进行中',
     completed: '已完成',
     cancelled: '已取消'
   }
@@ -264,7 +284,7 @@ const loadOrderDetail = async () => {
   try {
     loading.value = true
     const response = await orderApi.getOrderById(oid)
-    
+
     if (response.status === 'success') {
       order.value = response.data
     } else {
@@ -286,11 +306,11 @@ const handleCancelOrder = async () => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    
+
     processing.value = true
     await orderApi.cancelOrder(oid)
     ElMessage.success('订单已取消')
-    
+
     // 刷新订单数据
     await loadOrderDetail()
   } catch (error) {
@@ -308,7 +328,7 @@ const handleConfirmOrder = async () => {
     processing.value = true
     await orderApi.confirmOrder(oid)
     ElMessage.success('订单已确认')
-    
+
     // 刷新订单数据
     await loadOrderDetail()
   } catch (error) {
@@ -324,7 +344,7 @@ const handleStartRental = async () => {
     processing.value = true
     await orderApi.startRental(oid)
     ElMessage.success('租用已开始')
-    
+
     // 刷新订单数据
     await loadOrderDetail()
   } catch (error) {
@@ -342,11 +362,11 @@ const handleCompleteReturn = async () => {
       cancelButtonText: '取消',
       type: 'success'
     })
-    
+
     processing.value = true
     await orderApi.completeReturn(oid)
     ElMessage.success('归还已完成')
-    
+
     // 刷新订单数据
     await loadOrderDetail()
   } catch (error) {
@@ -577,16 +597,16 @@ onMounted(() => {
   .order-detail-page {
     padding: 16px;
   }
-  
+
   .item-info {
     flex-direction: column;
   }
-  
+
   .item-image {
     width: 100%;
     height: 200px;
   }
-  
+
   .info-grid {
     grid-template-columns: 1fr;
   }

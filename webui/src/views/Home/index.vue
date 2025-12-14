@@ -268,7 +268,7 @@ const fetchLatestItems = async () => {
     // 为每个物品补充 owner_avatar（如果后端未提供）
     latestItems.value = (response.data || []).map(it => ({
       ...it,
-      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_uid}`
+      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_name}`
     }))
   } catch (error) {
     console.error('获取最新物品失败:', error)
@@ -289,7 +289,7 @@ const fetchPopularItems = async () => {
     })
     popularItems.value = (response.data || []).map(it => ({
       ...it,
-      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_uid}`
+      owner_avatar: it.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${it.owner_name}`
     }))
   } catch (error) {
     console.error('获取热门物品失败:', error)

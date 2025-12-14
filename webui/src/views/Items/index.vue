@@ -481,7 +481,7 @@ const loadItems = async () => {
         rent_price: item.daily_rent, // 租金映射
         images: item.image_urls,     // 图片数组映射
         category_id: item.cid,       // 分类ID映射
-        owner_avatar: item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_uid}`
+        owner_avatar: item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_name}`
       }))
     } else {
       allItems = response.items || []

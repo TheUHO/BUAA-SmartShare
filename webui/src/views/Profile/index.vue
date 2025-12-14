@@ -83,8 +83,8 @@
                       <el-icon :size="24"><Document /></el-icon>
                     </div>
                     <div class="stat-info">
-                      <div class="stat-number">{{ userStats.ordersCount }}</div>
-                      <div class="stat-text">出租订单</div>
+                      <div class="stat-number">{{ userStats.rentCount }}</div>
+                      <div class="stat-text">租赁订单</div>
                     </div>
                   </div>
                 </el-col>
@@ -600,7 +600,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onActivated } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -661,6 +661,7 @@ const loadMyItems = async () => {
 // 我的订单相关（仅用于统计数据）
 const loadingOrders = ref(false)
 const myOrders = ref([])
+const myRenterOrders = ref([])
 
 // 加载我的订单数据
 const loadMyOrders = async () => {
@@ -677,6 +678,7 @@ const loadMyOrders = async () => {
 
     // 合并：将物主订单（申请）放前面，便于查看待处理申请
     myOrders.value = ownerOrders.concat(renterOrders)
+    myRenterOrders.value = renterOrders
   } catch (error) {
     console.error('加载我的订单失败:', error)
     ElMessage.error('加载订单数据失败')
@@ -733,7 +735,7 @@ const userInfo = computed(() => userStore.userInfo || {})
 // 用户统计数据（基于实际加载的数据）
 const userStats = computed(() => ({
   itemCount: myItems.value.length || 0,
-  ordersCount: myOrders.value.length || 0,
+  rentCount: myRenterOrders.value.length || 0,
   favoritesCount: favorites.value.length || 0,
   messagesCount: unreadMessageCount.value || 0
 }))
@@ -814,8 +816,8 @@ const getOrderStatusType = (status) => {
 
 const getOrderStatusText = (status) => {
   const texts = {
-    'pending': '待支付',
-    'payment_required': '待支付',
+    'pending': '待确认',
+    'payment_required': '待确认',
     'confirmed': '已确认',
     'active': '进行中',
     'in_progress': '进行中',
@@ -866,8 +868,8 @@ const getOrderItemImage = (order) => {
   try {
     // 尝试从 item_image_urls 获取
     if (order.item_image_urls) {
-      const imageUrls = typeof order.item_image_urls === 'string' 
-        ? JSON.parse(order.item_image_urls) 
+      const imageUrls = typeof order.item_image_urls === 'string'
+        ? JSON.parse(order.item_image_urls)
         : order.item_image_urls
       if (Array.isArray(imageUrls) && imageUrls.length > 0) {
         return imageUrls[0]
@@ -1100,6 +1102,10 @@ const payOrder = async (order) => {
     if (resp && resp.status === 'success') {
       // 更新前端订单状态
       order.status = resp.data && resp.data.order ? resp.data.order.status : 'active'
+      const renterCoin = resp.balances?.renter_coin ?? resp.data?.payment?.renter_coin_after
+      if (typeof renterCoin === 'number') {
+        userStore.updateUserCoin(renterCoin)
+      }
       ElMessage.success('支付成功')
     } else {
       ElMessage.error('支付失败')
@@ -1162,11 +1168,34 @@ const completeOrder = async (order) => {
     })
 
     // 调用API完成订单
-    await orderApi.completeReturn(order.oid)
+    const resp = await orderApi.completeReturn(order.oid)
+    console.log('[completeOrder] 订单完成响应:', resp)
 
     // 更新前端状态
     order.status = 'completed'
-    ElMessage.success('订单已完成，押金将在3个工作日内退回')
+    const renterCoin = resp?.balances?.renter_coin
+    if (typeof renterCoin === 'number') {
+      userStore.updateUserCoin(renterCoin)
+    }
+    const newCreditScore = resp?.credit_score
+    if (typeof newCreditScore === 'number') {
+      userStore.updateUserInfo({ credit_score: newCreditScore })
+    }
+    ElMessage.success('订单已完成，押金已结算退回')
+
+    // 立即且等待刷新用户信息，确保前后端同步
+    console.log('[completeOrder] 开始刷新用户信息...')
+    try {
+      await userStore.refreshUserInfo()
+      console.log('[completeOrder] 用户信息刷新成功，当前硬币数:', userStore.userInfo.coin)
+    } catch (refreshError) {
+      console.error('[completeOrder] 用户信息刷新失败:', refreshError)
+    }
+
+    // 刷新交易记录和信用分日志
+    loadTransactions()
+    loadCreditLogs()
+    loadMyOrders()
   } catch (error) {
     if (error === 'cancel') {
       return // 用户取消
@@ -1178,6 +1207,15 @@ const completeOrder = async (order) => {
 
 const reviewOrder = async (order) => {
   try {
+    // 先获取最新订单状态，确保订单已完成
+    const orderResponse = await orderApi.getOrderById(order.oid)
+    const latestOrder = orderResponse?.data
+    console.log('获取的订单信息:', latestOrder)
+    if (!latestOrder || latestOrder.status !== 'completed') {
+      ElMessage.error('只能评价已完成的订单')
+      return
+    }
+
     // Show review rating dialog
     let rating = 5
     const { value: ratingValue } = await ElMessageBox.prompt(
@@ -1218,29 +1256,53 @@ const reviewOrder = async (order) => {
     )
 
     // Submit review to backend
+    const isRenter = userStore.userInfo.uid === order.renter_uid
+    const reviewee_uid = isRenter ? order.owner_uid : order.renter_uid
+
+    // 检查reviewee_uid是否有效
+    if (!reviewee_uid) {
+      ElMessage.error('无法确定被评价方，请刷新后重试')
+      return
+    }
+
     const reviewData = {
       oid: order.oid,
       reviewer_uid: userStore.userInfo.uid,
-      reviewee_uid: order.owner_uid,
+      reviewee_uid: reviewee_uid,
       rating: rating,
       comment: comment,
       is_anonymous: false
     }
 
+    console.log('提交评价数据:', reviewData)
     const response = await reviewApi.createReview(reviewData)
+    console.log('评价API响应:', response)
     if (response && response.status === 'success') {
       ElMessage.success('评价提交成功')
       // Update order status locally
       order.reviewed = true
+      // 延迟后刷新数据
+      setTimeout(() => {
+        loadMyOrders()
+      }, 500)
     } else {
-      ElMessage.error('提交评价失败')
+      console.error('评价失败，响应:', response)
+      ElMessage.error('提交评价失败: ' + (response?.message || '未知错误'))
     }
   } catch (error) {
     if (error === 'cancel') {
       return
     }
     console.error('Review submission error:', error)
-    ElMessage.error('提交评价失败')
+    console.log('错误详情:', error.response?.data)
+    console.log('错误状态码:', error.response?.status)
+    console.log('完整错误对象:', {
+      data: error.response?.data,
+      status: error.response?.status,
+      statusText: error.response?.statusText
+    })
+    const errorMsg = error.response?.data?.message || error.message || '未知错误'
+    ElMessage.error('提交评价失败: ' + errorMsg)
   }
 }
 
@@ -1307,11 +1369,9 @@ const handleMenuSelect = (index) => {
 // 重新加载用户信息（确保获取最新数据）
 const refreshUserInfo = async () => {
   try {
-    if (!userStore.userInfo?.uid) return
-    const response = await userApi.getUserById(userStore.userInfo.uid)
-    if (response && response.status === 'success' && response.data) {
-      userStore.setUserInfo(response.data)
-    }
+    // 调用 userStore 的刷新方法，这样可以确保所有使用 userStore 的地方都同步更新
+    await userStore.refreshUserInfo()
+    console.log('刷新用户信息成功')
   } catch (error) {
     console.error('刷新用户信息失败:', error)
   }
@@ -1319,6 +1379,12 @@ const refreshUserInfo = async () => {
 
 const openCard = (tab) => {
   // 切换到对应的个人中心页面（支持路由参数保持）
+  if (tab === 'my-rentals') {
+    // 直接跳转到订单页的“我的租赁”标签，避免个人中心路由错误
+    router.push('/orders/my-rentals')
+    return
+  }
+
   activeTab.value = tab
   router.push({ query: { tab } })
 }
@@ -1537,7 +1603,7 @@ const editEmail = async () => {
     console.log('[DEBUG] 更新邮箱响应:', response)
     console.log('[DEBUG] 响应类型:', typeof response)
     console.log('[DEBUG] 响应内容:', JSON.stringify(response))
-    
+
     if (response && response.status === 'success') {
       // 更新本地状态
       userStore.updateUserInfo({ email })
@@ -1581,7 +1647,7 @@ const editPhone = async () => {
     console.log('[DEBUG] 更新手机号响应:', response)
     console.log('[DEBUG] 响应类型:', typeof response)
     console.log('[DEBUG] 响应内容:', JSON.stringify(response))
-    
+
     if (response && response.status === 'success') {
       // 更新本地状态
       userStore.updateUserInfo({ phone })
@@ -1721,7 +1787,7 @@ const formatTime = (timeStr) => {
 }
 
 onMounted(async () => {
-  console.log('=== Profile 页面调试信息 ===')
+  console.log('=== Profile 页面 onMounted ===')
   console.log('userStore.isLoggedIn:', userStore.isLoggedIn)
   console.log('userStore.userInfo:', userStore.userInfo)
   console.log('localStorage smartshare-user:', localStorage.getItem('smartshare-user'))
@@ -1734,6 +1800,31 @@ onMounted(async () => {
     return
   }
 
+  // 初始化页面数据
+  await initializeProfilePage()
+
+  console.log('Profile 页面加载完成')
+})
+
+// 每次激活该组件（返回该页面）时都刷新数据
+onActivated(async () => {
+  console.log('=== Profile 页面 onActivated ===')
+
+  if (!userStore.isLoggedIn) {
+    return
+  }
+
+  // 刷新用户信息以确保与后端同步
+  await refreshUserInfo()
+
+  // 刷新其他关键数据
+  await loadTransactions()
+  await loadCreditLogs()
+  await loadMyOrders()
+})
+
+// 初始化页面所有数据
+const initializeProfilePage = async () => {
   // 刷新用户信息以确保获取最新的 phone 和 email
   await refreshUserInfo()
 
@@ -1742,16 +1833,14 @@ onMounted(async () => {
     activeTab.value = route.query.tab
   }
 
-  // 加载数据
+  // 加载所有数据
   loadMyItems()
   loadMyOrders()
   loadFavorites()
   loadRecentMessages()
   loadTransactions()
   loadCreditLogs()
-
-  console.log('Profile 页面加载完成')
-})
+}
 </script>
 
 <style scoped>

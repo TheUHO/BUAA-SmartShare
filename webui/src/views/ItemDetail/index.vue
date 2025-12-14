@@ -246,7 +246,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Star } from '@element-plus/icons-vue'
-import { itemApi, orderApi, reviewApi, messageApi } from '@/api'
+import { itemApi, orderApi, reviewApi, messageApi, userApi } from '@/api'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
 import { renderMarkdown } from '@/utils/markdown'
@@ -351,12 +351,27 @@ const loadItemDetail = async () => {
       }
 
       // Set owner information
+      let ownerAvatar = item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_name}`
+      let ownerName = item.owner_name || '出租方'
+      let ownerCreatedAt = item.owner_created_at || '2023-09-01'
+
+      try {
+        const ownerResp = await userApi.getUserById(item.owner_uid)
+        if (ownerResp?.data) {
+          ownerAvatar = ownerResp.data.avatar_url || ownerResp.data.avatar || ownerAvatar
+          ownerName = ownerResp.data.username || ownerName
+          ownerCreatedAt = ownerResp.data.created_at || ownerCreatedAt
+        }
+      } catch (e) {
+        console.warn('加载出租方信息失败，使用降级头像', e)
+      }
+
       ownerInfo.value = {
         id: item.owner_uid,
-        username: item.owner_name || '出租方',
-        avatar: item.owner_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.owner_uid}`,
+        username: ownerName,
+        avatar: ownerAvatar,
         rating: item.owner_rating || 4.5,
-        created_at: item.owner_created_at || '2023-09-01'
+        created_at: ownerCreatedAt
       }
 
       // Load reviews
@@ -525,41 +540,23 @@ const handleRent = async () => {
     // Call create order API
     const response = await orderApi.createOrder(orderData)
 
-    // 尝试自动发起支付（如果租客余额足够，后端会扣款并确认订单）
-    try {
-      const createdOrder = response && response.data ? response.data : null
-      const oid = createdOrder ? createdOrder.oid : null
-      if (oid) {
-        try {
-          const payResp = await orderApi.payOrder(oid)
-          if (payResp && payResp.status === 'success') {
-            ElMessage.success('订单已支付成功！等待出租方确认。')
-          } else if (payResp && payResp.status === 'error' && payResp.message) {
-            ElMessage.warning('订单已创建，但支付未完成：' + payResp.message)
-          } else {
-            // fallback: show generic success
-            ElMessage.success('订单创建成功！请在订单页面完成支付。')
-          }
-        } catch (payErr) {
-          // 详细处理支付错误
-          console.error('支付失败详情:', payErr)
-          if (payErr.response) {
-            const errorMsg = payErr.response.data?.message || '支付失败'
-            ElMessage.warning(`订单已创建，但支付失败：${errorMsg}。请在订单页面重新支付。`)
-          } else if (payErr.request) {
-            ElMessage.warning('订单已创建，但无法连接到支付服务。请稍后在订单页面重新支付。')
-          } else {
-            ElMessage.warning('订单已创建，但支付过程中出现问题。请在订单页面检查并支付。')
-          }
-        }
-      } else {
-        ElMessage.success('订单创建成功！请在订单页面完成支付。')
+    if (response && response.status === 'success') {
+      // 更新余额
+      const renterCoin = response.balances?.renter_coin
+      if (typeof renterCoin === 'number') {
+        userStore.updateUserCoin(renterCoin)
       }
-    } catch (err) {
-      console.error('订单创建后处理失败:', err)
-    }
 
-    router.push('/orders')
+      // 延迟后完整刷新用户信息，确保 Profile 页面获取最新数据
+      setTimeout(() => {
+        userStore.refreshUserInfo()
+      }, 300)
+
+      ElMessage.success('订单创建并支付成功！等待出租方确认。')
+      router.push('/orders')
+    } else {
+      ElMessage.error('创建订单失败，请稍后重试。')
+    }
 
   } catch (error) {
     if (error === 'cancel') {

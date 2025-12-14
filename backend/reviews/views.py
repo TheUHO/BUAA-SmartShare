@@ -21,40 +21,40 @@ def list_reviews(request):
         # 获取查询参数
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
-        
+
         # 构建过滤条件
         filters = {}
-        
+
         if request.GET.get('reviewer_uid'):
             filters['reviewer_uid'] = int(request.GET.get('reviewer_uid'))
-        
+
         if request.GET.get('reviewee_uid'):
             filters['reviewee_uid'] = int(request.GET.get('reviewee_uid'))
-        
+
         if request.GET.get('rating'):
             filters['rating'] = int(request.GET.get('rating'))
-        
+
         if request.GET.get('min_rating'):
             filters['min_rating'] = int(request.GET.get('min_rating'))
-        
+
         if request.GET.get('max_rating'):
             filters['max_rating'] = int(request.GET.get('max_rating'))
-        
+
         if request.GET.get('item_id'):
             filters['item_id'] = int(request.GET.get('item_id'))
-        
+
         if request.GET.get('is_anonymous'):
             filters['is_anonymous'] = request.GET.get('is_anonymous').lower() == 'true'
-        
+
         # 获取评论列表
         reviews = db.list_reviews(limit=limit, offset=offset, filters=filters)
-        
+
         return JsonResponse({
             'status': 'success',
             'data': reviews,
             'count': len(reviews)
         })
-        
+
     except Exception as e:
         return JsonResponse({
             'status': 'error',
@@ -68,7 +68,7 @@ def get_review(request, rid):
     try:
         rid = int(rid)
         review = db.get_review_by_id(rid)
-        
+
         if review:
             return JsonResponse({
                 'status': 'success',
@@ -79,7 +79,7 @@ def get_review(request, rid):
                 'status': 'error',
                 'message': '评论不存在'
             }, status=404)
-            
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -98,7 +98,7 @@ def get_review_by_order(request, oid):
     try:
         oid = int(oid)
         review = db.get_review_by_order(oid)
-        
+
         if review:
             return JsonResponse({
                 'status': 'success',
@@ -109,7 +109,7 @@ def get_review_by_order(request, oid):
                 'status': 'error',
                 'message': '该订单暂无评论'
             }, status=404)
-            
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -128,7 +128,7 @@ def create_review(request):
     """创建新评论"""
     try:
         data = json.loads(request.body)
-        
+
         # 验证必需字段
         required_fields = ['oid', 'reviewer_uid', 'reviewee_uid', 'rating']
         for field in required_fields:
@@ -137,22 +137,32 @@ def create_review(request):
                     'status': 'error',
                     'message': f'缺少必需字段: {field}'
                 }, status=400)
-        
+
         # 验证评分范围
         if data['rating'] < 1 or data['rating'] > 5:
             return JsonResponse({
                 'status': 'error',
                 'message': '评分必须在1-5之间'
             }, status=400)
-        
+
         # 检查是否可以评价该订单
-        can_review = db.check_can_review_order(data['oid'], data['reviewer_uid'])
+        check_result = db.check_can_review_order(data['oid'], data['reviewer_uid'])
+
+        # 处理新的返回值格式 (can_review, reason)
+        if isinstance(check_result, tuple):
+            can_review, reason = check_result
+        else:
+            # 兼容旧格式
+            can_review = check_result
+            reason = "无法评价该订单"
+
         if not can_review:
+            print(f"[create_review] 评价失败 - 订单: {data['oid']}, 原因: {reason}")
             return JsonResponse({
                 'status': 'error',
-                'message': '无法评价该订单'
+                'message': reason
             }, status=400)
-        
+
         # 创建评论
         review_id = db.create_review(
             oid=data['oid'],
@@ -162,27 +172,31 @@ def create_review(request):
             comment=data.get('comment'),
             is_anonymous=data.get('is_anonymous', False)
         )
-        
+
         if review_id:
-            # 获取创建的评论信息
-            review = db.get_review_by_id(review_id)
+            print(f"[create_review] 创建成功 - 评论ID: {review_id}")
             return JsonResponse({
                 'status': 'success',
                 'message': '评论创建成功',
-                'data': review
+                'data': {
+                    'rid': review_id
+                }
             }, status=201)
         else:
             return JsonResponse({
                 'status': 'error',
                 'message': '创建评论失败'
             }, status=500)
-            
+
     except json.JSONDecodeError:
         return JsonResponse({
             'status': 'error',
             'message': '无效的JSON数据'
         }, status=400)
     except Exception as e:
+        print(f"[create_review] 异常: {e}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({
             'status': 'error',
             'message': f'创建评论失败: {str(e)}'
@@ -196,24 +210,24 @@ def update_review(request, rid):
     try:
         rid = int(rid)
         data = json.loads(request.body)
-        
+
         # 检查评论是否存在
         if not db.get_review_by_id(rid):
             return JsonResponse({
                 'status': 'error',
                 'message': '评论不存在'
             }, status=404)
-        
+
         # 验证评分范围（如果提供）
         if 'rating' in data and (data['rating'] < 1 or data['rating'] > 5):
             return JsonResponse({
                 'status': 'error',
                 'message': '评分必须在1-5之间'
             }, status=400)
-        
+
         # 更新评论
         success = db.update_review(rid, data)
-        
+
         if success:
             # 获取更新后的评论信息
             review = db.get_review_by_id(rid)
@@ -227,7 +241,7 @@ def update_review(request, rid):
                 'status': 'error',
                 'message': '更新评论失败'
             }, status=500)
-            
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -251,17 +265,17 @@ def delete_review(request, rid):
     """删除评论"""
     try:
         rid = int(rid)
-        
+
         # 检查评论是否存在
         if not db.get_review_by_id(rid):
             return JsonResponse({
                 'status': 'error',
                 'message': '评论不存在'
             }, status=404)
-        
+
         # 删除评论
         success = db.delete_review(rid)
-        
+
         if success:
             return JsonResponse({
                 'status': 'success',
@@ -272,7 +286,7 @@ def delete_review(request, rid):
                 'status': 'error',
                 'message': '删除评论失败'
             }, status=500)
-            
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -293,15 +307,15 @@ def get_user_reviews(request, uid):
         role = request.GET.get('role', 'all')  # 'reviewer', 'reviewee', 'all'
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
-        
+
         reviews = db.get_reviews_by_user(uid, role=role, limit=limit, offset=offset)
-        
+
         return JsonResponse({
             'status': 'success',
             'data': reviews,
             'count': len(reviews)
         })
-        
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -321,15 +335,15 @@ def get_item_reviews(request, item_id):
         item_id = int(item_id)
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
-        
+
         reviews = db.get_reviews_by_item(item_id, limit=limit, offset=offset)
-        
+
         return JsonResponse({
             'status': 'success',
             'data': reviews,
             'count': len(reviews)
         })
-        
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -348,12 +362,12 @@ def get_user_rating_statistics(request, uid):
     try:
         uid = int(uid)
         stats = db.get_user_rating_statistics(uid)
-        
+
         return JsonResponse({
             'status': 'success',
             'data': stats
         })
-        
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -372,12 +386,12 @@ def get_item_rating_statistics(request, item_id):
     try:
         item_id = int(item_id)
         stats = db.get_item_rating_statistics(item_id)
-        
+
         return JsonResponse({
             'status': 'success',
             'data': stats
         })
-        
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -396,18 +410,27 @@ def check_can_review(request, oid):
     try:
         oid = int(oid)
         reviewer_uid = int(request.GET.get('reviewer_uid'))
-        
-        can_review = db.check_can_review_order(oid, reviewer_uid)
-        
+
+        check_result = db.check_can_review_order(oid, reviewer_uid)
+
+        # 处理新的返回值格式 (can_review, reason)
+        if isinstance(check_result, tuple):
+            can_review, reason = check_result
+        else:
+            # 兼容旧格式
+            can_review = check_result
+            reason = "无法评价该订单"
+
         return JsonResponse({
             'status': 'success',
             'data': {
                 'can_review': can_review,
+                'reason': reason,
                 'oid': oid,
                 'reviewer_uid': reviewer_uid
             }
         })
-        
+
     except ValueError:
         return JsonResponse({
             'status': 'error',

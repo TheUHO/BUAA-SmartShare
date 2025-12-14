@@ -317,7 +317,7 @@ const loadConversations = async () => {
       conversations.value = rawConversations.map(c => ({
         otherUserId: c.other_user_uid,
         otherUserName: c.other_username,
-        avatar: c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_uid}`,
+        avatar: c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_name}`,
         lastMessage: c.last_message,
         lastMessageTime: c.last_message_time,
         unreadCount: c.unread_count
@@ -404,7 +404,7 @@ onMounted(async () => {
         const newConv = {
           otherUserId: targetUid,
           otherUserName: targetUserName || `用户 ${targetUid}`,
-          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${targetUid}`,
+          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${targetUserName}`,
           lastMessage: '',
           lastMessageTime: new Date().toISOString(),
           unreadCount: 0

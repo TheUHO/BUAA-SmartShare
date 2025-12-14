@@ -6,6 +6,134 @@ from smartshare_backend.db_manager import db_manager
 from typing import List, Dict, Optional, Any
 from datetime import datetime
 
+_TRANSACTIONS_TABLE_READY = False
+
+
+def ensure_transactions_table():
+    """确保 transactions 表存在（幂等）。"""
+    global _TRANSACTIONS_TABLE_READY
+    if _TRANSACTIONS_TABLE_READY:
+        return
+    sql = """
+    CREATE TABLE IF NOT EXISTS transactions (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL,
+        role VARCHAR(20) DEFAULT NULL,
+        direction VARCHAR(16) NOT NULL,
+        category VARCHAR(50) NOT NULL,
+        amount DECIMAL(12,2) NOT NULL,
+        related_oid INT NULL,
+        note VARCHAR(255) DEFAULT NULL,
+        balance_after DECIMAL(14,2) DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_uid_created (uid, created_at),
+        INDEX idx_related_oid (related_oid)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+    """
+    try:
+        db_manager.execute_update(sql)
+        _TRANSACTIONS_TABLE_READY = True
+    except Exception as e:
+        print(f"创建 transactions 表失败: {e}")
+
+
+def create_transaction(uid: int, direction: str, category: str, amount: float,
+                      related_oid: int = None, note: str = None,
+                      role: str = None, balance_after: float = None) -> Optional[int]:
+    """写入一条交易流水。"""
+    ensure_transactions_table()
+    try:
+        sql = (
+            "INSERT INTO transactions (uid, role, direction, category, amount, "
+            "related_oid, note, balance_after) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+        )
+        return db_manager.execute_insert(sql, (
+            uid, role, direction, category, amount, related_oid, note, balance_after
+        ))
+    except Exception as e:
+        print(f"创建交易流水失败: {e}")
+        return None
+
+
+def list_transactions(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+    """按条件列出交易流水。"""
+    ensure_transactions_table()
+    try:
+        where_conditions = []
+        params = []
+
+        if filters:
+            if filters.get('uid') is not None:
+                where_conditions.append("uid = %s")
+                params.append(filters['uid'])
+            if filters.get('role'):
+                where_conditions.append("role = %s")
+                params.append(filters['role'])
+            if filters.get('direction'):
+                where_conditions.append("direction = %s")
+                params.append(filters['direction'])
+            if filters.get('category'):
+                where_conditions.append("category = %s")
+                params.append(filters['category'])
+            if filters.get('related_oid'):
+                where_conditions.append("related_oid = %s")
+                params.append(filters['related_oid'])
+            if filters.get('start_date'):
+                where_conditions.append("created_at >= %s")
+                params.append(filters['start_date'])
+            if filters.get('end_date'):
+                where_conditions.append("created_at <= %s")
+                params.append(filters['end_date'])
+
+        where_clause = f"WHERE {' AND '.join(where_conditions)}" if where_conditions else ""
+
+        sql = f"""
+        SELECT id, uid, role, direction as type, category, amount, related_oid,
+               note as description, balance_after, created_at
+        FROM transactions
+        {where_clause}
+        ORDER BY created_at DESC
+        LIMIT %s OFFSET %s
+        """
+        params.extend([limit, offset])
+        return db_manager.execute_query(sql, params)
+    except Exception as e:
+        print(f"获取交易流水失败: {e}")
+        return []
+
+
+def transactions_summary(uid: int = None) -> Dict[str, float]:
+    """汇总收入/支出。"""
+    ensure_transactions_table()
+    try:
+        where_clause = ""
+        params = []
+        if uid is not None:
+            where_clause = "WHERE uid = %s"
+            params.append(uid)
+
+        sql = f"""
+        SELECT
+            SUM(CASE WHEN direction = 'income' THEN amount ELSE 0 END) AS total_income,
+            SUM(CASE WHEN direction = 'expense' THEN amount ELSE 0 END) AS total_expense
+        FROM transactions
+        {where_clause}
+        """
+        res = db_manager.execute_query(sql, params)
+        if res and len(res) > 0:
+            row = res[0]
+            income = float(row.get('total_income') or 0)
+            expense = float(row.get('total_expense') or 0)
+            return {
+                'total_income': income,
+                'total_expense': expense,
+                'net': income - expense
+            }
+        return {'total_income': 0.0, 'total_expense': 0.0, 'net': 0.0}
+    except Exception as e:
+        print(f"计算交易汇总失败: {e}")
+        return {'total_income': 0.0, 'total_expense': 0.0, 'net': 0.0}
+
 
 def create_credit_log(uid: int, log_type: str, amount: int, reason: str,
                      related_oid: int = None, admin_uid: int = None,
@@ -358,7 +486,3 @@ def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
     except Exception as e:
         print(f"获取信用统计失败: {e}")
         return {}
-
-
-# 交易流水将直接从 `orders` 表中派生，避免新增独立 transactions 表。
-# 相关汇总与列表功能由 views 层使用 orders.db 生成并返回。

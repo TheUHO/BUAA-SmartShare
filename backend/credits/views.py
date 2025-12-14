@@ -7,7 +7,6 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 import json
 from . import db
-from orders import db as orders_db
 
 
 def health_check(request):
@@ -178,9 +177,7 @@ def get_user_credit_logs(request, uid):
 
 @require_http_methods(["GET"])
 def list_transactions(request):
-    """从 orders 派生语义化的 transactions 列表（分页/筛选）
-    支持参数：uid, role(owner/renter 可选), limit, offset, type(income/expense 可选), start_date, end_date
-    """
+    """交易流水列表（真实持久化表）。"""
     try:
         uid = request.GET.get('uid')
         if not uid:
@@ -189,60 +186,41 @@ def list_transactions(request):
         uid = int(uid)
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
+        role = request.GET.get('role')
+        tx_type = request.GET.get('type')  # income / expense
+        category = request.GET.get('category')
 
-        role = request.GET.get('role')  # 可选：owner 或 renter
-        tx_type = request.GET.get('type')  # 可选：income/expense
+        filters = {'uid': uid}
+        if role:
+            filters['role'] = role
+        if tx_type:
+            filters['direction'] = tx_type
+        if category:
+            filters['category'] = category
+        if request.GET.get('start_date'):
+            filters['start_date'] = request.GET.get('start_date')
+        if request.GET.get('end_date'):
+            filters['end_date'] = request.GET.get('end_date')
+        if request.GET.get('related_oid'):
+            filters['related_oid'] = int(request.GET.get('related_oid'))
 
-        orders_list = []
+        tx_list = db.list_transactions(limit=limit, offset=offset, filters=filters)
+        summary = db.transactions_summary(uid=uid)
 
-        # 决定查询哪些角色的订单
-        if role == 'owner' or tx_type == 'income':
-            owner_orders = orders_db.get_orders_by_user(uid, role='owner', limit=2000, offset=0)
-            for o in owner_orders:
-                amount = o.get('final_total_amount') or o.get('total_rent') or 0
-                orders_list.append({
-                    'type': 'income',
-                    'amount': float(amount),
-                    'currency': 'CNY',
-                    'related_oid': o.get('oid'),
-                    'note': o.get('remark'),
-                    'created_at': o.get('created_at') or o.get('start_time'),
-                    'item_title': o.get('item_title'),
-                    'renter_name': o.get('renter_name'),
-                    'owner_name': o.get('owner_name')
-                })
-
-        if role == 'renter' or tx_type == 'expense':
-            renter_orders = orders_db.get_orders_by_user(uid, role='renter', limit=2000, offset=0)
-            for o in renter_orders:
-                amount = o.get('final_total_amount') or o.get('total_rent') or 0
-                orders_list.append({
-                    'type': 'expense',
-                    'amount': float(amount),
-                    'currency': 'CNY',
-                    'related_oid': o.get('oid'),
-                    'note': o.get('remark'),
-                    'created_at': o.get('created_at') or o.get('start_time'),
-                    'item_title': o.get('item_title'),
-                    'renter_name': o.get('renter_name'),
-                    'owner_name': o.get('owner_name')
-                })
-
-        # 如果既没有 role 指定也没有 type 指定，则默认返回两边的订单（已收集在 orders_list）
-        # 按时间降序排序
-        orders_list.sort(key=lambda x: x.get('created_at') or '', reverse=True)
-
-        # 分页切片
-        page = orders_list[offset: offset + limit]
-
-        total_income = sum([t['amount'] for t in page if t['type'] == 'income'])
-        total_expense = sum([t['amount'] for t in page if t['type'] == 'expense'])
+        page_income = sum([float(t.get('amount') or 0) for t in tx_list if t.get('type') == 'income'])
+        page_expense = sum([float(t.get('amount') or 0) for t in tx_list if t.get('type') == 'expense'])
 
         return JsonResponse({
             'status': 'success',
-            'data': page,
-            'summary': {'page_income': total_income, 'page_expense': total_expense},
-            'count': len(page)
+            'data': tx_list,
+            'summary': {
+                'page_income': page_income,
+                'page_expense': page_expense,
+                'total_income': summary.get('total_income', 0),
+                'total_expense': summary.get('total_expense', 0),
+                'net': summary.get('net', 0)
+            },
+            'count': len(tx_list)
         })
     except ValueError:
         return JsonResponse({'status': 'error', 'message': '参数类型错误'}, status=400)
@@ -251,30 +229,12 @@ def list_transactions(request):
 
 @require_http_methods(["GET"])
 def transactions_summary(request):
-    """从 orders 计算交易汇总（总收入/总支出/净额），支持按 uid 过滤"""
+    """交易流水汇总（真实表）。"""
     try:
         uid = request.GET.get('uid')
-        if uid:
-            uid = int(uid)
-
-        # 当 uid 提供时，按该用户计算 owner(收入) 与 renter(支出)
-        if uid:
-            owner_orders = orders_db.get_orders_by_user(uid, role='owner', limit=100000, offset=0)
-            renter_orders = orders_db.get_orders_by_user(uid, role='renter', limit=100000, offset=0)
-
-            total_income = sum([float(o.get('final_total_amount') or o.get('total_rent') or 0) for o in owner_orders])
-            total_expense = sum([float(o.get('final_total_amount') or o.get('total_rent') or 0) for o in renter_orders])
-        else:
-            # 全局统计：查询所有订单（注意：若数据量大需改为聚合SQL）
-            all_orders = orders_db.list_orders(limit=1000000, offset=0, filters=None)
-            # 对于全局统计，无法精确区分 owner/renter 的收入/支出，因此使用 renter 为支出、owner 为收入的双重计数需谨慎。
-            # 这里以 renter 支出总和作为总支出，owner 收入总和作为总收入（同一笔订单在两者会分别计入）。
-            total_income = sum([float(o.get('final_total_amount') or o.get('total_rent') or 0) for o in all_orders])
-            total_expense = total_income  # 对于全局视图，暂将两者视为相等（净额为0）
-
-        net = total_income - total_expense
-
-        return JsonResponse({'status': 'success', 'data': {'total_income': total_income, 'total_expense': total_expense, 'net': net}})
+        uid_int = int(uid) if uid else None
+        data = db.transactions_summary(uid_int)
+        return JsonResponse({'status': 'success', 'data': data})
     except ValueError:
         return JsonResponse({'status': 'error', 'message': '无效的 uid'}, status=400)
     except Exception as e:

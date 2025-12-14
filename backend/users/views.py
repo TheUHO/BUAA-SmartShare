@@ -25,11 +25,14 @@ def list_users(request):
 
 def retrieve_user(request, uid):
 	if request.method != 'GET':
-		return JsonResponse({'error': 'Method not allowed'}, status=405)
+		return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
 	user = user_db.get_user_by_id(int(uid))
 	if not user:
-		return JsonResponse({'error': 'User not found'}, status=404)
-	return JsonResponse(user)
+		return JsonResponse({'status': 'error', 'message': 'User not found'}, status=404)
+	return JsonResponse({
+		'status': 'success',
+		'data': user
+	})
 
 
 @csrf_exempt

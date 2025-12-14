@@ -46,7 +46,7 @@
         <!-- 个人信息 -->
         <div v-if="activeTab === 'overview'" class="content-section">
           <h2 class="section-title">个人信息</h2>
-          
+
           <div class="overview-content">
             <!-- 用户统计卡片 -->
             <div class="stats-cards">
@@ -69,7 +69,7 @@
                     </div>
                     <div class="stat-info">
                       <div class="stat-number">{{ userStats.ordersCount }}</div>
-                      <div class="stat-text">出租订单</div>
+                      <div class="stat-text">我的订单</div>
                     </div>
                   </div>
                 </el-col>
@@ -118,10 +118,10 @@
                 </el-descriptions-item>
                 <el-descriptions-item label="信用分数">
                   <div style="display: flex; align-items: center; gap: 8px;">
-                    <el-rate 
-                      :model-value="Math.round(userInfo.credit_score / 20)" 
-                      :max="5" 
-                      disabled 
+                    <el-rate
+                      :model-value="Math.round(userInfo.credit_score / 20)"
+                      :max="5"
+                      disabled
                       size="small"
                     />
                     <span style="color: #ff9900; font-weight: bold;">{{ userInfo.credit_score }}/100</span>
@@ -158,13 +158,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { 
-  User, 
-  ShoppingBag, 
-  Document, 
-  Star, 
-  ChatDotRound, 
-  Wallet, 
+import {
+  User,
+  ShoppingBag,
+  Document,
+  Star,
+  ChatDotRound,
+  Wallet,
   Setting,
   TrendCharts,
   Money
@@ -209,7 +209,7 @@ onMounted(() => {
   console.log('=== Profile 页面调试信息 ===')
   console.log('userStore.isLoggedIn:', userStore.isLoggedIn)
   console.log('userStore.userInfo:', userStore.userInfo)
-  
+
   // 检查登录状态
   if (!userStore.isLoggedIn) {
     console.log('用户未登录，跳转到登录页')
@@ -222,7 +222,7 @@ onMounted(() => {
   if (route.query.tab) {
     activeTab.value = route.query.tab
   }
-  
+
   console.log('Profile 页面加载完成')
 })
 </script>

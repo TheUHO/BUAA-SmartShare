@@ -18,6 +18,7 @@
                 <span style="color:#909399; margin-left:8px;">(可批量处理)</span>
               </div>
               <div>
+                <el-checkbox v-model="ownerSelectAll" @change="toggleOwnerSelectAll" style="margin-right:12px;">全选</el-checkbox>
                 <el-button size="small" type="primary" @click="bulkConfirmSelected" :disabled="selectedPendingIds.length===0">批量确认</el-button>
                 <el-button size="small" type="danger" @click="bulkRejectSelected" :disabled="selectedPendingIds.length===0" style="margin-left:8px;">批量拒绝</el-button>
               </div>
@@ -122,7 +123,7 @@
                 <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
                 <!-- 作为物主的操作 -->
                 <el-button
-                  v-if="order.status === 'active'"
+                  v-if="isStatus(order, 'active')"
                   size="small"
                   type="success"
                   @click="completeOrder(order)"
@@ -130,7 +131,7 @@
                   确认归还
                 </el-button>
                 <el-button
-                  v-if="order.status === 'active'"
+                  v-if="isStatus(order, 'active')"
                   size="small"
                   @click="contactRenter(order)"
                 >
@@ -219,21 +220,32 @@
                   <span>总计</span>
                   <span class="amount">¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}</span>
                 </div>
+                <div v-if="isStatus(order, 'pending') && isPaid(order)" class="price-item" style="margin-top:6px;">
+                  <span>已支付租金</span>
+                  <span class="amount" style="color:#67c23a;">¥{{ parseFloat(order.total_rent || 0) }}</span>
+                </div>
+                <div v-if="isStatus(order, 'pending') && isPaid(order)" class="price-item">
+                  <span>押金冻结</span>
+                  <span class="amount" style="color:#E6A23C;">¥{{ parseFloat(order.deposit_frozen || order.deposit || 0) }}</span>
+                </div>
               </div>
 
               <div class="order-actions">
                 <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
                 <!-- 作为租客的操作 -->
+                <template v-if="isStatus(order, 'pending')">
+                  <el-button
+                    v-if="!isPaid(order)"
+                    size="small"
+                    type="primary"
+                    @click="payOrder(order)"
+                  >
+                    立即支付
+                  </el-button>
+                  <el-tag v-else type="success">已支付，等待物主确认</el-tag>
+                </template>
                 <el-button
-                  v-if="order.status === 'pending'"
-                  size="small"
-                  type="primary"
-                  @click="payOrder(order)"
-                >
-                  立即支付
-                </el-button>
-                <el-button
-                  v-if="order.status === 'pending'"
+                  v-if="isStatus(order, 'pending')"
                   size="small"
                   type="danger"
                   @click="cancelOrder(order)"
@@ -241,7 +253,7 @@
                   取消订单
                 </el-button>
                 <el-button
-                  v-if="order.status === 'active'"
+                  v-if="isStatus(order, 'active')"
                   size="small"
                   type="success"
                   @click="completeOrder(order)"
@@ -249,14 +261,14 @@
                   确认归还
                 </el-button>
                 <el-button
-                  v-if="order.status === 'completed' && !order.reviewed"
+                  v-if="isStatus(order, 'completed') && !order.reviewed"
                   size="small"
                   @click="reviewOrder(order)"
                 >
                   评价
                 </el-button>
                 <el-button
-                  v-if="order.status === 'active'"
+                  v-if="isStatus(order, 'active')"
                   size="small"
                   @click="contactOwner(order)"
                 >
@@ -297,6 +309,7 @@ const userStore = useUserStore()
 // 响应式数据
 const myOrders = ref([])
 const selectedPendingIds = ref([])
+const ownerSelectAll = ref(false)
 const loadingOrders = ref(false)
 const ordersTab = ref('all')
 const leasesTab = ref('all')
@@ -318,42 +331,41 @@ const myRentalOrders = computed(() => {
 const myLeaseOrders = computed(() => {
   const uid = userStore.userInfo?.uid
   if (!uid) return []
-  return myOrders.value.filter(order => order.owner_uid === uid && order.status !== 'pending')
+  return myOrders.value.filter(order => order.owner_uid === uid && getNormalizedStatus(order) !== 'pending')
 })
 
 // 物主的pending请求
 const ownerPendingRequests = computed(() => {
   const uid = userStore.userInfo?.uid
   if (!uid) return []
-  return myOrders.value.filter(o => o.status === 'pending' && o.owner_uid === uid)
+  return myOrders.value.filter(o => getNormalizedStatus(o) === 'pending' && o.owner_uid === uid)
 })
 
 // 订单状态分类（我的租赁）
-const pendingOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'pending'))
-const activeOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'active'))
-const completedOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'completed'))
-const cancelledOrders = computed(() => myRentalOrders.value.filter(order => order.status === 'cancelled'))
+const pendingOrders = computed(() => myRentalOrders.value.filter(order => getNormalizedStatus(order) === 'pending'))
+const activeOrders = computed(() => myRentalOrders.value.filter(order => getNormalizedStatus(order) === 'active'))
+const completedOrders = computed(() => myRentalOrders.value.filter(order => getNormalizedStatus(order) === 'completed'))
+const cancelledOrders = computed(() => myRentalOrders.value.filter(order => getNormalizedStatus(order) === 'cancelled'))
 
 const filteredOrders = computed(() => {
   const orders = myRentalOrders.value
   if (ordersTab.value === 'all') return orders
-  return orders.filter(order => order.status === ordersTab.value)
+  return orders.filter(order => getNormalizedStatus(order) === ordersTab.value)
 })
 
 // 出租订单状态分类
-const confirmedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'confirmed'))
-const activeLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'active' || order.status === 'in_progress'))
-const completedLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'completed'))
-const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => order.status === 'cancelled'))
+const confirmedLeases = computed(() => myLeaseOrders.value.filter(order => getNormalizedStatus(order) === 'confirmed'))
+const activeLeases = computed(() => myLeaseOrders.value.filter(order => getNormalizedStatus(order) === 'active'))
+const completedLeases = computed(() => myLeaseOrders.value.filter(order => getNormalizedStatus(order) === 'completed'))
+const cancelledLeases = computed(() => myLeaseOrders.value.filter(order => getNormalizedStatus(order) === 'cancelled'))
 
 const filteredLeases = computed(() => {
   const orders = myLeaseOrders.value
   if (leasesTab.value === 'all') return orders
   if (leasesTab.value === 'active') {
-    // 进行中包括 'active' 和 'in_progress' 两种状态
-    return orders.filter(order => order.status === 'active' || order.status === 'in_progress')
+    return orders.filter(order => getNormalizedStatus(order) === 'active')
   }
-  return orders.filter(order => order.status === leasesTab.value)
+  return orders.filter(order => getNormalizedStatus(order) === leasesTab.value)
 })
 
 // 页面标题和描述
@@ -398,11 +410,33 @@ const calculateRentalDays = (startTime, endTime) => {
   return diffDays + 1
 }
 
+// 统一订单状态，兜底处理后端返回为空或拼写错误（如 padding）、支付未完成等情况
+const normalizeStatus = (status) => {
+  const normalized = (status || '').toString().toLowerCase()
+  if (!normalized) return 'pending'
+
+  const map = {
+    padding: 'pending',
+    payment_required: 'pending',
+    in_progress: 'active'
+  }
+
+  return map[normalized] || normalized
+}
+
+const getNormalizedStatus = (order) => normalizeStatus(order?.status)
+const isStatus = (order, ...statuses) => statuses.includes(getNormalizedStatus(order))
+const isPaid = (order) => {
+  // 依据是否存在押金冻结或后端标记来判断已支付
+  const frozen = parseFloat(order?.deposit_frozen ?? 0)
+  return frozen > 0
+}
+
 const getOrderItemImage = (order) => {
   try {
     if (order.item_image_urls) {
-      const imageUrls = typeof order.item_image_urls === 'string' 
-        ? JSON.parse(order.item_image_urls) 
+      const imageUrls = typeof order.item_image_urls === 'string'
+        ? JSON.parse(order.item_image_urls)
         : order.item_image_urls
       if (Array.isArray(imageUrls) && imageUrls.length > 0) {
         return imageUrls[0]
@@ -469,9 +503,22 @@ const cancelOrder = async (order) => {
       type: 'warning'
     })
 
-    await orderApi.cancelOrder(order.oid)
+    const resp = await orderApi.cancelOrder(order.oid)
     order.status = 'cancelled'
     ElMessage.success('订单已取消')
+    const isRenter = userStore.userInfo?.uid === order.renter_uid
+    const renterCoin = resp?.balances?.renter_coin
+    const ownerCoin = resp?.balances?.owner_coin
+    const newCoin = isRenter ? renterCoin : ownerCoin
+    if (typeof newCoin === 'number') {
+      userStore.updateUserCoin(newCoin)
+    }
+
+    // 延迟后完整刷新用户信息
+    setTimeout(() => {
+      userStore.refreshUserInfo()
+    }, 300)
+
     await loadMyOrders()
   } catch (error) {
     if (error !== 'cancel') {
@@ -517,29 +564,49 @@ const bulkRejectSelected = async () => {
   }
 }
 
+const toggleOwnerSelectAll = (val) => {
+  if (val) {
+    selectedPendingIds.value = ownerPendingRequests.value.map(o => o.oid)
+  } else {
+    selectedPendingIds.value = []
+  }
+}
+
+watch(ownerPendingRequests, (list) => {
+  if (selectedPendingIds.value.length === list.length && list.length > 0) {
+    ownerSelectAll.value = true
+  } else {
+    ownerSelectAll.value = false
+  }
+})
+
 // 订单状态辅助函数
 const getOrderStatusType = (status) => {
+  const normalized = normalizeStatus(status)
   const types = {
-    'pending': 'danger',
-    'active': 'warning',
-    'completed': 'success',
-    'cancelled': 'info'
+    pending: 'warning',
+    payment_required: 'warning',
+    confirmed: 'primary',
+    active: 'success',
+    completed: 'success',
+    cancelled: 'info',
+    rejected: 'danger'
   }
-  return types[status] || ''
+  return types[normalized] || 'info'
 }
 
 const getOrderStatusText = (status) => {
+  const normalized = normalizeStatus(status)
   const texts = {
-    'pending': '待支付',
-    'payment_required': '待支付',
-    'confirmed': '已确认',
-    'active': '进行中',
-    'in_progress': '进行中',
-    'completed': '已完成',
-    'cancelled': '已取消',
-    'rejected': '已拒绝'
+    pending: '待确认',
+    payment_required: '待支付',
+    confirmed: '已确认',
+    active: '进行中',
+    completed: '已完成',
+    cancelled: '已取消',
+    rejected: '已拒绝'
   }
-  return texts[status] || status
+  return texts[normalized] || '未知状态'
 }
 
 // 其他订单操作函数
@@ -553,28 +620,7 @@ const viewOrderDetail = (order) => {
   }
 }
 
-const payOrder = async (order) => {
-  try {
-    await ElMessageBox.confirm(`确定支付 ¥${order.total_amount} 吗?`, '支付确认', {
-      confirmButtonText: '确认支付',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-
-    const resp = await orderApi.payOrder(order.oid)
-    if (resp && resp.status === 'success') {
-      order.status = resp.data && resp.data.order ? resp.data.order.status : 'active'
-      ElMessage.success('支付成功')
-      await loadMyOrders()
-    } else {
-      ElMessage.error('支付失败')
-    }
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('支付失败:', error)
-    }
-  }
-}
+// 支付动作仍保留由物品详情发起；我的租赁界面不再重复提示已支付订单
 
 const completeOrder = async (order) => {
   try {
@@ -584,9 +630,18 @@ const completeOrder = async (order) => {
       type: 'success'
     })
 
-    await orderApi.completeReturn(order.oid)
+    const resp = await orderApi.completeReturn(order.oid)
     order.status = 'completed'
-    ElMessage.success('订单已完成，押金将在3个工作日内退回')
+    const isRenter = userStore.userInfo?.uid === order.renter_uid
+    const renterCoin = resp?.balances?.renter_coin
+    const ownerCoin = resp?.balances?.owner_coin
+    const newCoin = isRenter ? renterCoin : ownerCoin
+    if (typeof newCoin === 'number') {
+      userStore.updateUserCoin(newCoin)
+    }    const newCreditScore = resp?.credit_score
+    if (isRenter && typeof newCreditScore === 'number') {
+      userStore.updateUserInfo({ credit_score: newCreditScore })
+    }    ElMessage.success('订单已完成，押金已结算退回')
     await loadMyOrders()
   } catch (error) {
     if (error !== 'cancel') {
@@ -598,6 +653,16 @@ const completeOrder = async (order) => {
 
 const reviewOrder = async (order) => {
   try {
+    // 先获取最新订单状态，确保订单已完成
+    const orderResponse = await orderApi.getOrderById(order.oid)
+    const latestOrder = orderResponse?.data
+    console.log('获取的订单信息:', latestOrder)
+    if (!latestOrder || latestOrder.status !== 'completed') {
+      ElMessage.error('只能评价已完成的订单')
+      console.log('订单状态:', latestOrder?.status)
+      return
+    }
+
     let rating = 5
     const { value: ratingValue } = await ElMessageBox.prompt(
       '请为本次租赁评分 (1-5 星):',
@@ -635,26 +700,52 @@ const reviewOrder = async (order) => {
       }
     )
 
+    // 确定被评价方：根据当前用户身份
+    const isRenter = userStore.userInfo.uid === order.renter_uid
+    const reviewee_uid = isRenter ? order.owner_uid : order.renter_uid
+
+    // 检查reviewee_uid是否有效
+    if (!reviewee_uid) {
+      ElMessage.error('无法确定被评价方，请刷新后重试')
+      console.error('reviewee_uid为空，renter_uid:', order.renter_uid, 'owner_uid:', order.owner_uid)
+      return
+    }
+
     const reviewData = {
       oid: order.oid,
       reviewer_uid: userStore.userInfo.uid,
-      reviewee_uid: order.owner_uid,
+      reviewee_uid: reviewee_uid,
       rating: rating,
       comment: comment,
       is_anonymous: false
     }
 
+    console.log('提交评价数据:', reviewData)
     const response = await reviewApi.createReview(reviewData)
+    console.log('评价API响应:', response)
     if (response && response.status === 'success') {
       ElMessage.success('评价提交成功')
       order.reviewed = true
+      // 刷新订单列表确保UI同步
+      setTimeout(() => {
+        loadOrders()
+      }, 500)
     } else {
-      ElMessage.error('提交评价失败')
+      console.error('评价失败，响应:', response)
+      ElMessage.error('提交评价失败: ' + (response?.message || '未知错误'))
     }
   } catch (error) {
     if (error !== 'cancel') {
       console.error('Review submission error:', error)
-      ElMessage.error('提交评价失败')
+      console.log('错误详情:', error.response?.data)
+      console.log('错误状态码:', error.response?.status)
+      console.log('完整错误对象:', {
+        data: error.response?.data,
+        status: error.response?.status,
+        statusText: error.response?.statusText
+      })
+      const errorMsg = error.response?.data?.message || error.message || '未知错误'
+      ElMessage.error('提交评价失败: ' + errorMsg)
     }
   }
 }
@@ -664,11 +755,11 @@ const contactOwner = async (order) => {
     const response = await messageApi.sendMessage({
       sender_uid: userStore.userInfo.uid,
       receiver_uid: order.owner_uid,
-      content: `Hi, I am interested in your rental regarding order ${order.oid}. Can we discuss further?`
+      content: `您好，我对您的订单 ${order.oid} 中 ${order.item_title || order.item_name} 有些问题想咨询您。`
     })
 
     if (response && response.status === 'success') {
-      ElMessage.success('Message sent to owner')
+      ElMessage.success('发送消息成功')
     }
 
     router.push({
@@ -680,7 +771,7 @@ const contactOwner = async (order) => {
     })
   } catch (error) {
     console.error('Failed to contact owner:', error)
-    ElMessage.error('Failed to send message')
+    ElMessage.error('发送消息失败')
   }
 }
 
@@ -689,7 +780,7 @@ const contactRenter = async (order) => {
     const response = await messageApi.sendMessage({
       sender_uid: userStore.userInfo.uid,
       receiver_uid: order.renter_uid,
-      content: `Hi, regarding your rental order ${order.oid}, please feel free to contact me if you have any questions.`
+      content: `您好，我是您的订单 ${order.oid} 中 ${order.item_title || order.item_name} 的物主。`
     })
 
     if (response && response.status === 'success') {
@@ -705,7 +796,7 @@ const contactRenter = async (order) => {
     })
   } catch (error) {
     console.error('Failed to contact renter:', error)
-    ElMessage.error('Failed to send message')
+    ElMessage.error('发送消息失败')
   }
 }
 

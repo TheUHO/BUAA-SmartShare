@@ -31,13 +31,14 @@ def create_order(iid: int, renter_uid: int, start_time: datetime,
     try:
         sql = """
         INSERT INTO orders (iid, renter_uid, start_time, end_time,
-                           daily_rent, deposit, total_rent, remark)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   daily_rent, deposit, total_rent, remark, status)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
 
+        # 初始状态设置为待确认，并自动扣款，支付成功后由物主确认
         result = db_manager.execute_insert(sql, (
             iid, renter_uid, start_time, end_time,
-            daily_rent, deposit, total_rent, remark
+            daily_rent, deposit, total_rent, remark, 'pending'
         ))
 
         return result
@@ -181,7 +182,7 @@ def update_order(oid: int, updates: Dict[str, Any]) -> bool:
         params = []
 
         allowed_fields = ['status', 'actual_return_time', 'final_total_amount',
-                         'penalty_amount', 'remark']
+             'penalty_amount', 'remark', 'deposit_frozen']
 
         for field, value in updates.items():
             if field in allowed_fields:
@@ -194,8 +195,21 @@ def update_order(oid: int, updates: Dict[str, Any]) -> bool:
         sql = f"UPDATE orders SET {', '.join(set_clauses)} WHERE oid = %s"
         params.append(oid)
 
-        result = db_manager.execute_update(sql, params)
-        return result and result > 0
+        try:
+            result = db_manager.execute_update(sql, params)
+            return result and result > 0
+        except Exception as e:
+            msg = str(e)
+            # 若因列不存在导致失败，则尝试添加列后重试一次
+            if 'Unknown column' in msg and 'deposit_frozen' in msg:
+                try:
+                    db_manager.execute_update("ALTER TABLE orders ADD COLUMN deposit_frozen DECIMAL(12,2) DEFAULT 0")
+                    result = db_manager.execute_update(sql, params)
+                    return result and result > 0
+                except Exception as e2:
+                    print(f"添加列 deposit_frozen 失败: {e2}")
+                    return False
+            raise
 
     except Exception as e:
         print(f"更新订单失败: {e}")
