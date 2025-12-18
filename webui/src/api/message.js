@@ -50,10 +50,40 @@ export const messageApi = {
     return request({
       url: '/test/messages/mark-read/',
       method: 'post',
-      data: { 
+      data: {
         receiver_uid,
         sender_uid
       }
+    })
+  },
+
+  // 发送系统通知（仅管理员）
+  sendSystemNotification(data) {
+    return request({
+      url: '/messages/system/send/',
+      method: 'post',
+      data
+    })
+  },
+
+  // 获取系统通知列表
+  getSystemNotifications(user_uid, params = {}) {
+    return request({
+      url: '/messages/system/list/',
+      method: 'get',
+      params: {
+        user_uid,
+        ...params
+      }
+    })
+  },
+
+  // 获取所有系统通知（管理员）
+  getAllSystemNotifications(params = {}) {
+    return request({
+      url: '/messages/system/admin/list/',
+      method: 'get',
+      params
     })
   }
 }

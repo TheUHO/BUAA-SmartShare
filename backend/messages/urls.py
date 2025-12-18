@@ -10,4 +10,6 @@ urlpatterns = [
     path('unread-count/', views.get_unread_count, name='get_unread_count'),
     path('inquiry/', views.send_item_inquiry, name='send_item_inquiry'),
     path('recent/', views.get_recent_messages, name='get_recent_messages'),
+    path('system/send/', views.send_system_notification, name='send_system_notification'),
+    path('system/list/', views.get_system_notifications, name='get_system_notifications'),
 ]

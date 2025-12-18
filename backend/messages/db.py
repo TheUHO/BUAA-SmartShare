@@ -1,5 +1,6 @@
 from smartshare_backend.db_manager import get_db_manager
 import logging
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -214,4 +215,112 @@ def get_recent_messages(user_uid, limit=10):
 
     except Exception as e:
         logger.error(f"获取最近消息失败: {e}")
+        return []
+
+
+def send_system_notification(title, content, type='system', priority='normal', sender_uid=1):
+    """
+    发送系统通知给所有普通用户
+
+    Args:
+        title: 通知标题
+        content: 通知内容
+        type: 通知类型 (system, activity, maintenance, security)
+        priority: 优先级 (low, normal, high)
+        sender_uid: 发送者用户ID（默认为管理员ID）
+
+    Returns:
+        发送成功的用户数量
+    """
+    try:
+        db = get_db_manager()
+
+        # 获取所有普通用户（非管理员）
+        users_sql = "SELECT uid FROM users WHERE role != 'admin'"
+        users = db.execute_query(users_sql)
+
+        if not users:
+            logger.warning("没有找到普通用户")
+            return 0
+
+        # 构造系统通知消息格式
+        notification_content = f"[系统通知-{type}]\n标题: {title}\n内容: {content}"
+
+        # 批量插入系统通知
+        count = 0
+        for user in users:
+            try:
+                mid = create_message(sender_uid, user['uid'], notification_content, 'notification')
+                if mid:
+                    count += 1
+            except Exception as e:
+                logger.error(f"向用户 {user['uid']} 发送通知失败: {e}")
+                continue
+
+        logger.info(f"系统通知发送完成，共发送给 {count} 位用户")
+        return count
+
+    except Exception as e:
+        logger.error(f"发送系统通知失败: {e}")
+        return 0
+
+
+def get_system_notifications(user_uid, limit=20, offset=0):
+    """
+    获取用户的系统通知
+
+    Args:
+        user_uid: 用户ID
+        limit: 限制数量
+        offset: 偏移量
+
+    Returns:
+        系统通知列表
+    """
+    try:
+        db = get_db_manager()
+
+        sql = """
+        SELECT m.*, u.username as sender_username
+        FROM messages m
+        LEFT JOIN users u ON m.sender_uid = u.uid
+        WHERE m.receiver_uid = %s
+        AND m.message_type = 'notification'
+        AND (m.content LIKE '[系统通知-%]')
+        ORDER BY m.created_at DESC
+        LIMIT %s OFFSET %s
+        """
+
+        notifications = db.execute_query(sql, [user_uid, limit, offset])
+
+        # 解析通知内容，提取标题和类型
+        for notification in notifications:
+            content = notification.get('content', '')
+            if content.startswith('[系统通知-'):
+                # 提取通知类型
+                type_start = content.index('-') + 1
+                type_end = content.index(']')
+                notification_type = content[type_start:type_end]
+
+                # 提取标题
+                title_start = content.index('标题: ') + 3
+                title_end = content.index('\\n内容: ', title_start)
+                title = content[title_start:title_end]
+
+                # 提取内容
+                content_start = content.index('内容: ') + 3
+                actual_content = content[content_start:]
+
+                notification['type'] = notification_type
+                notification['title'] = title
+                notification['content'] = actual_content
+            else:
+                notification['type'] = 'system'
+                notification['title'] = '系统通知'
+                notification['content'] = content
+
+        return notifications or []
+
+    except Exception as e:
+        logger.error(f"获取系统通知失败: {e}")
         return []

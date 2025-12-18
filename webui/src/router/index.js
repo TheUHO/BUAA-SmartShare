@@ -144,6 +144,17 @@ const routes = [
           title: '图片上传测试',
           hidden: true
         }
+      },
+      {
+        path: '/admin/notifications',
+        name: 'AdminNotifications',
+        component: () => import('@/views/Admin/NotificationPublish.vue'),
+        meta: {
+          title: '发布通知',
+          hidden: true,
+          requiresAuth: true,
+          requiresAdmin: true
+        }
       }
     ]
   },

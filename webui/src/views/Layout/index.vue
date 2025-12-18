@@ -141,6 +141,12 @@
             <template #title>消息中心</template>
           </el-menu-item>
 
+          <!-- 管理员专用菜单 -->
+          <el-menu-item index="/admin/notifications" v-if="userStore.isLoggedIn && userStore.role === 'admin'">
+            <el-icon><Bell /></el-icon>
+            <template #title>发布通知</template>
+          </el-menu-item>
+
           <el-menu-item index="/profile" v-if="userStore.isLoggedIn">
             <el-icon><User /></el-icon>
             <template #title>个人中心</template>

@@ -222,16 +222,18 @@ const categoryIcons = {
   '生活电器': { icon: Phone, color: '#67C23A' },
   '运动器材': { icon: Basketball, color: '#E6A23C' },
   '学习用品': { icon: Reading, color: '#F56C6C' },
-  '交通工具': { icon: Goods, color: '#909399' },
-  '其他': { icon: More, color: '#606266' }
+  '交通工具': { icon: Goods, color: '#909399' }
 }
 
-// 显示的分类（前6个）
+// 显示的分类（前6个，过滤掉category=6的"其他"分类）
 const displayCategories = computed(() => {
-  return appStore.categories.slice(0, 6).map(category => ({
-    ...category,
-    ...categoryIcons[category.cname] || categoryIcons['其他']
-  }))
+  return appStore.categories
+    .filter(category => category.cid !== 6)  // 过滤掉category=6的"其他"分类
+    .slice(0, 6)  // 取前6个
+    .map(category => ({
+      ...category,
+      ...categoryIcons[category.cname] || { icon: More, color: '#606266' }  // 默认图标
+    }))
 })
 
 // 获取状态文本

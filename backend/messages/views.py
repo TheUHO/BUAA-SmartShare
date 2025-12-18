@@ -99,6 +99,107 @@ def get_conversation(request):
             'message': 'Server error'
         }, status=500)
 
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def send_system_notification(request):
+    """发送系统通知API（仅管理员可使用）"""
+    try:
+        data = json.loads(request.body)
+        title = data.get('title')
+        content = data.get('content')
+        type = data.get('type', 'system')
+        priority = data.get('priority', 'normal')
+        sender_uid = data.get('sender_uid')
+
+        if not all([title, content]):
+            return JsonResponse({
+                'status': 'error',
+                'message': '标题和内容不能为空'
+            }, status=400)
+
+        # 验证通知类型
+        valid_types = ['system', 'activity', 'maintenance', 'security']
+        if type not in valid_types:
+            return JsonResponse({
+                'status': 'error',
+                'message': f'无效的通知类型，支持的类型: {", ".join(valid_types)}'
+            }, status=400)
+
+        # 验证优先级
+        valid_priorities = ['low', 'normal', 'high']
+        if priority not in valid_priorities:
+            return JsonResponse({
+                'status': 'error',
+                'message': f'无效的优先级，支持的优先级: {", ".join(valid_priorities)}'
+            }, status=400)
+
+        # 发送系统通知
+        recipient_count = message_db.send_system_notification(
+            title, content, type, priority, sender_uid
+        )
+
+        if recipient_count > 0:
+            return JsonResponse({
+                'status': 'success',
+                'data': {
+                    'recipient_count': recipient_count,
+                    'type': type,
+                    'priority': priority
+                },
+                'message': f'系统通知已成功发送给 {recipient_count} 位用户'
+            })
+        else:
+            return JsonResponse({
+                'status': 'warning',
+                'message': '没有找到接收通知的用户'
+            }, status=200)
+
+    except json.JSONDecodeError:
+        return JsonResponse({
+            'status': 'error',
+            'message': '无效的JSON数据'
+        }, status=400)
+    except Exception as e:
+        logger.error(f"Send system notification API error: {e}")
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Server error'
+        }, status=500)
+
+
+@require_http_methods(["GET"])
+def get_system_notifications(request):
+    """获取用户系统通知列表"""
+    try:
+        user_uid = request.GET.get('user_uid')
+        limit = int(request.GET.get('limit', 20))
+        offset = int(request.GET.get('offset', 0))
+
+        if not user_uid:
+            return JsonResponse({
+                'status': 'error',
+                'message': '缺少用户ID'
+            }, status=400)
+
+        notifications = message_db.get_system_notifications(int(user_uid), limit, offset)
+        serialized_notifications = serialize_message_data(notifications)
+
+        return JsonResponse({
+            'status': 'success',
+            'data': {
+                'notifications': serialized_notifications,
+                'count': len(serialized_notifications)
+            }
+        })
+
+    except Exception as e:
+        logger.error(f"Get system notifications API error: {e}")
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Server error'
+        }, status=500)
+
 @require_http_methods(["GET"])
 def get_conversations(request):
     """获取用户对话列表API"""
