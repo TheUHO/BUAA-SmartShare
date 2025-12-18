@@ -23,14 +23,21 @@
           :class="{ active: selectedConversation?.otherUserId === conversation.otherUserId }"
           @click="selectConversation(conversation)"
         >
+          <!-- 系统通知显示特殊图标，普通用户显示头像 -->
+          <template v-if="conversation.isSystemNotification">
+            <div class="system-notification-avatar">
+              <el-icon :size="24"><Bell /></el-icon>
+            </div>
+          </template>
           <el-avatar
+            v-else
             :size="40"
             :src="conversation.avatar"
             :icon="User"
           />
           <div class="conversation-info">
             <div class="user-name">{{ conversation.otherUserName }}</div>
-            <div class="last-message">{{ conversation.lastMessage || '暂无消息' }}</div>
+            <div class="last-message">{{ formatLastMessage(conversation.lastMessage) }}</div>
           </div>
           <div class="conversation-meta">
             <div class="time">{{ formatTime(conversation.lastMessageTime) }}</div>
@@ -62,30 +69,65 @@
 
           <!-- 消息列表 -->
           <div class="messages-list" ref="messagesContainer" v-loading="loadingMessages">
+            <!-- 系统通知消息 -->
             <div
               v-for="message in messages"
               :key="message.mid"
               class="message-item"
-              :class="{ 'own-message': message.sender_uid === currentUserId }"
+              :class="{
+                'own-message': message.sender_uid === currentUserId,
+                'system-notification': isSystemNotification(message)
+              }"
             >
-              <el-avatar
-                v-if="message.sender_uid !== currentUserId"
-                :size="32"
-                :src="message.sender_avatar || selectedConversation.avatar"
-                :icon="User"
-                class="message-avatar"
-              />
-              <div class="message-content">
-                <div class="message-text" v-html="renderMessage(message.content)"></div>
-                <div class="message-time">{{ formatTime(message.created_at) }}</div>
-              </div>
-              <el-avatar
-                v-if="message.sender_uid === currentUserId"
-                :size="32"
-                :src="userStore.userInfo?.avatar_url"
-                :icon="User"
-                class="message-avatar"
-              />
+              <!-- 系统通知特殊渲染 -->
+              <template v-if="isSystemNotification(message)">
+                <div
+                  class="system-notification-content"
+                  :class="`notification-type-${getNotificationData(message).notification_type || 'system'}`"
+                >
+                  <div class="notification-header">
+                    <el-icon class="notification-icon">
+                      <component :is="getNotificationIcon(getNotificationData(message).notification_type || 'system')" />
+                    </el-icon>
+                    <span class="notification-type">{{ getNotificationTypeText(getNotificationData(message).notification_type || 'system') }}</span>
+                    <el-tag
+                      :type="getNotificationPriorityType(getNotificationData(message).priority)"
+                      size="small"
+                      class="priority-tag"
+                    >
+                      {{ getNotificationPriorityText(getNotificationData(message).priority) }}
+                    </el-tag>
+                  </div>
+                  <h4 class="notification-title">{{ getNotificationData(message).title }}</h4>
+                  <div class="notification-body">{{ getNotificationData(message).content }}</div>
+                  <div class="notification-footer">
+                    <span class="notification-time">{{ formatTime(message.created_at) }}</span>
+                    <span class="notification-source">来自系统管理员</span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- 普通消息 -->
+              <template v-else>
+                <el-avatar
+                  v-if="message.sender_uid !== currentUserId"
+                  :size="32"
+                  :src="message.sender_avatar || selectedConversation.avatar"
+                  :icon="User"
+                  class="message-avatar"
+                />
+                <div class="message-content">
+                  <div class="message-text" v-html="renderMessage(message.content)"></div>
+                  <div class="message-time">{{ formatTime(message.created_at) }}</div>
+                </div>
+                <el-avatar
+                  v-if="message.sender_uid === currentUserId"
+                  :size="32"
+                  :src="userStore.userInfo?.avatar_url"
+                  :icon="User"
+                  class="message-avatar"
+                />
+              </template>
             </div>
 
             <div v-if="messages.length === 0" class="no-messages">
@@ -126,7 +168,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh, User } from '@element-plus/icons-vue'
+import { Refresh, User, Bell, Warning, InfoFilled, Tools, Lock } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 import { messageApi } from '@/api/index'
 import websocketService from '@/utils/websocket'
@@ -314,14 +356,22 @@ const loadConversations = async () => {
 
     if (response && response.status === 'success') {
       const rawConversations = response.data.conversations || []
-      conversations.value = rawConversations.map(c => ({
-        otherUserId: c.other_user_uid,
-        otherUserName: c.other_username,
-        avatar: c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_name}`,
-        lastMessage: c.last_message,
-        lastMessageTime: c.last_message_time,
-        unreadCount: c.unread_count
-      }))
+      conversations.value = rawConversations.map(c => {
+        // 检查是否是系统通知（发送者为管理员且消息是系统通知格式）
+        const isSystemNotification = checkIfSystemNotification(c.last_message)
+
+        return {
+          otherUserId: c.other_user_uid,
+          otherUserName: isSystemNotification ? '系统管理员' : c.other_username,
+          avatar: isSystemNotification
+            ? null // 系统通知不显示头像，使用默认图标
+            : (c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_name}`),
+          lastMessage: c.last_message,
+          lastMessageTime: c.last_message_time,
+          unreadCount: c.unread_count,
+          isSystemNotification: isSystemNotification
+        }
+      })
       console.log(`加载了 ${conversations.value.length} 个对话`)
     } else {
       conversations.value = []
@@ -428,6 +478,100 @@ onUnmounted(() => {
   // 保持连接以接收离线消息，但可选择断开
   // websocketService.disconnect()
 })
+
+// 判断是否是系统通知
+const isSystemNotification = (message) => {
+  // 检查消息内容是否是JSON格式并且包含system_notification类型
+  try {
+    const content = JSON.parse(message.content)
+    return content.type === 'system_notification'
+  } catch {
+    return false
+  }
+}
+
+// 获取系统通知的解析数据
+const getNotificationData = (message) => {
+  try {
+    const content = JSON.parse(message.content)
+    return content.type === 'system_notification' ? content : {}
+  } catch {
+    return {}
+  }
+}
+
+// 格式化对话列表中显示的最后一条消息
+const formatLastMessage = (message) => {
+  if (!message) return '暂无消息'
+
+  // 检查是否是系统通知
+  try {
+    const parsed = JSON.parse(message)
+    if (parsed.type === 'system_notification') {
+      // 如果是系统通知，显示标题
+      return `[系统通知] ${parsed.title || '系统公告'}`
+    }
+  } catch {
+    // 解析失败，显示原始消息
+  }
+
+  // 普通消息，截取前50个字符
+  return message.length > 50 ? message.substring(0, 50) + '...' : message
+}
+
+// 检查消息是否是系统通知（用于对话列表）
+const checkIfSystemNotification = (message) => {
+  if (!message) return false
+
+  try {
+    const parsed = JSON.parse(message)
+    return parsed.type === 'system_notification'
+  } catch {
+    return false
+  }
+}
+
+// 获取通知类型文本
+const getNotificationTypeText = (type) => {
+  const typeMap = {
+    'system': '系统公告',
+    'activity': '活动通知',
+    'maintenance': '维护通知',
+    'security': '安全提醒'
+  }
+  return typeMap[type] || '系统公告'
+}
+
+// 获取通知类型图标
+const getNotificationIcon = (type) => {
+  const iconMap = {
+    'system': InfoFilled,
+    'activity': Bell,
+    'maintenance': Tools,
+    'security': Lock
+  }
+  return iconMap[type] || Bell
+}
+
+// 获取通知优先级类型（用于el-tag）
+const getNotificationPriorityType = (priority) => {
+  const priorityMap = {
+    'low': 'info',
+    'normal': 'primary',
+    'high': 'danger'
+  }
+  return priorityMap[priority] || 'primary'
+}
+
+// 获取通知优先级文本
+const getNotificationPriorityText = (priority) => {
+  const priorityMap = {
+    'low': '低',
+    'normal': '普通',
+    'high': '高'
+  }
+  return priorityMap[priority] || '普通'
+}
 </script>
 
 <style scoped>
@@ -544,6 +688,19 @@ onUnmounted(() => {
   gap: 4px;
 }
 
+/* 系统通知在对话列表中的特殊样式 */
+.system-notification-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #409eff 0%, #67c23a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  flex-shrink: 0;
+}
+
 .time {
   font-size: 11px;
   color: #c0c4cc;
@@ -615,6 +772,166 @@ onUnmounted(() => {
 
 .message-item.own-message {
   justify-content: flex-end;
+}
+
+.message-item.system-notification {
+  justify-content: center;
+  margin: 24px 0;
+}
+
+/* 系统通知特殊样式 */
+.system-notification-content {
+  background: linear-gradient(135deg, #f5f7fa 0%, #e3f2fd 100%);
+  border: 1px solid #e1f5fe;
+  border-radius: 12px;
+  padding: 16px 20px;
+  width: 600px; /* 固定宽度 */
+  max-width: 90vw; /* 在小屏幕上响应式 */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  position: relative;
+}
+
+.system-notification-content::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #409eff 0%, #67c23a 50%, #e6a23c 100%);
+  border-radius: 12px 12px 0 0;
+}
+
+.notification-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.notification-icon {
+  color: #409eff;
+  font-size: 18px;
+}
+
+.notification-type {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.priority-tag {
+  margin-left: auto;
+}
+
+.notification-title {
+  margin: 0 0 8px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a237e;
+  line-height: 1.4;
+}
+
+.notification-body {
+  color: #424242;
+  line-height: 1.6;
+  margin-bottom: 12px;
+  font-size: 14px;
+  white-space: pre-wrap; /* 支持换行 */
+  word-wrap: break-word; /* 长单词换行 */
+}
+
+.notification-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #757575;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  padding-top: 8px;
+}
+
+/* 不同类型通知的特殊样式 - 增强视觉效果 */
+.system-notification-content.notification-type-system {
+  border-left: 4px solid #409eff !important;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e6f7ff 100%) !important;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.2) !important;
+}
+
+.system-notification-content.notification-type-system::before {
+  background: linear-gradient(90deg, #409eff 0%, #1890ff 100%) !important;
+}
+
+.system-notification-content.notification-type-activity {
+  border-left: 4px solid #67c23a !important;
+  background: linear-gradient(135deg, #f6ffed 0%, #e8f5e8 100%) !important;
+  box-shadow: 0 2px 8px rgba(103, 194, 58, 0.2) !important;
+}
+
+.system-notification-content.notification-type-activity::before {
+  background: linear-gradient(90deg, #67c23a 0%, #52c41a 100%) !important;
+}
+
+.system-notification-content.notification-type-maintenance {
+  border-left: 4px solid #e6a23c !important;
+  background: linear-gradient(135deg, #fffaf0 0%, #fff7e6 100%) !important;
+  box-shadow: 0 2px 8px rgba(230, 162, 60, 0.2) !important;
+}
+
+.system-notification-content.notification-type-maintenance::before {
+  background: linear-gradient(90deg, #e6a23c 0%, #faad14 100%) !important;
+}
+
+.system-notification-content.notification-type-security {
+  border-left: 4px solid #f56c6c !important;
+  background: linear-gradient(135deg, #fff2f0 0%, #ffebee 100%) !important;
+  box-shadow: 0 2px 8px rgba(245, 108, 108, 0.2) !important;
+}
+
+.system-notification-content.notification-type-security::before {
+  background: linear-gradient(90deg, #f56c6c 0%, #ff4d4f 100%) !important;
+}
+
+/* 不同类型通知的图标颜色 - 增强效果 */
+.notification-type-system .notification-icon {
+  color: #409eff !important;
+  font-size: 20px !important;
+}
+
+.notification-type-activity .notification-icon {
+  color: #67c23a !important;
+  font-size: 20px !important;
+}
+
+.notification-type-maintenance .notification-icon {
+  color: #e6a23c !important;
+  font-size: 20px !important;
+}
+
+.notification-type-security .notification-icon {
+  color: #f56c6c !important;
+  font-size: 20px !important;
+}
+
+/* 通知类型的文字样式增强 */
+.notification-type-system .notification-type {
+  color: #1890ff !important;
+  font-weight: 600 !important;
+}
+
+.notification-type-activity .notification-type {
+  color: #52c41a !important;
+  font-weight: 600 !important;
+}
+
+.notification-type-maintenance .notification-type {
+  color: #faad14 !important;
+  font-weight: 600 !important;
+}
+
+.notification-type-security .notification-type {
+  color: #ff4d4f !important;
+  font-weight: 600 !important;
 }
 
 .message-avatar {
@@ -689,6 +1006,19 @@ onUnmounted(() => {
 
   .conversation-item.active + .chat-area {
     display: flex;
+  }
+
+  .system-notification-content {
+    width: 95%;
+    padding: 12px 16px;
+  }
+
+  .notification-title {
+    font-size: 15px;
+  }
+
+  .notification-body {
+    font-size: 13px;
   }
 }
 </style>

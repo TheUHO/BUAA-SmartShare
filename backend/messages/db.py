@@ -243,8 +243,17 @@ def send_system_notification(title, content, type='system', priority='normal', s
             logger.warning("没有找到普通用户")
             return 0
 
-        # 构造系统通知消息格式
-        notification_content = f"[系统通知-{type}]\n标题: {title}\n内容: {content}"
+        # 构造系统通知消息格式（JSON格式便于解析）
+        import json
+        notification_data = {
+            'type': 'system_notification',
+            'notification_type': type,
+            'title': title,
+            'content': content,
+            'priority': priority,
+            'created_at': datetime.now().isoformat()
+        }
+        notification_content = json.dumps(notification_data, ensure_ascii=False)
 
         # 批量插入系统通知
         count = 0
@@ -293,31 +302,25 @@ def get_system_notifications(user_uid, limit=20, offset=0):
 
         notifications = db.execute_query(sql, [user_uid, limit, offset])
 
-        # 解析通知内容，提取标题和类型
+        # 解析通知内容（JSON格式）
+        import json
         for notification in notifications:
             content = notification.get('content', '')
-            if content.startswith('[系统通知-'):
-                # 提取通知类型
-                type_start = content.index('-') + 1
-                type_end = content.index(']')
-                notification_type = content[type_start:type_end]
-
-                # 提取标题
-                title_start = content.index('标题: ') + 3
-                title_end = content.index('\\n内容: ', title_start)
-                title = content[title_start:title_end]
-
-                # 提取内容
-                content_start = content.index('内容: ') + 3
-                actual_content = content[content_start:]
-
-                notification['type'] = notification_type
-                notification['title'] = title
-                notification['content'] = actual_content
-            else:
-                notification['type'] = 'system'
-                notification['title'] = '系统通知'
-                notification['content'] = content
+            try:
+                # 尝试解析JSON格式
+                notification_data = json.loads(content)
+                if notification_data.get('type') == 'system_notification':
+                    # 解析成功，提取各个字段
+                    notification['type'] = notification_data.get('notification_type', 'system')
+                    notification['title'] = notification_data.get('title', '系统通知')
+                    notification['content'] = notification_data.get('content', '')
+                    notification['priority'] = notification_data.get('priority', 'normal')
+                    notification['is_system_notification'] = True
+                else:
+                    notification['is_system_notification'] = False
+            except (json.JSONDecodeError, KeyError):
+                # 解析失败，不是系统通知或格式不对
+                notification['is_system_notification'] = False
 
         return notifications or []
 
