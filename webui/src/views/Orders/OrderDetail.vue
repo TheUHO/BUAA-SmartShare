@@ -169,9 +169,9 @@
             </el-button>
           </template>
 
-          <!-- 已确认状态的操作 -->
+          <!-- 已确认状态的操作（只有租客可以开始租用） -->
           <el-button
-            v-if="order.status === 'confirmed'"
+            v-if="order.status === 'confirmed' && order.renter_uid === userStore.userInfo?.uid"
             type="success"
             :loading="processing"
             @click="handleStartRental"
@@ -179,9 +179,9 @@
             开始租用
           </el-button>
 
-          <!-- 进行中状态的操作 -->
+          <!-- 进行中状态的操作（只有租客可以确认归还） -->
           <el-button
-            v-if="order.status === 'in_progress'"
+            v-if="order.status === 'in_progress' && order.renter_uid === userStore.userInfo?.uid"
             type="warning"
             :loading="processing"
             @click="handleCompleteReturn"
@@ -221,7 +221,21 @@ const oid = route.params.oid
 
 // 方法
 const goBack = () => {
-  router.push('/orders')
+  // 根据用户角色返回对应的订单列表页面
+  const uid = userStore.userInfo?.uid
+  if (order.value && uid) {
+    // 判断当前用户是租客还是物主
+    if (order.value.renter_uid === uid) {
+      // 租客：返回我的租赁
+      router.push('/orders/my-rentals')
+    } else {
+      // 物主：返回我的出租
+      router.push('/orders/my-leases')
+    }
+  } else {
+    // 默认返回订单列表
+    router.push('/orders')
+  }
 }
 
 const formatDateTime = (dateString) => {

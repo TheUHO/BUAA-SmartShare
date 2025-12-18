@@ -215,7 +215,7 @@
                 class="review-item"
               >
                 <div class="review-header">
-                  <el-avatar :size="40" />
+                  <el-avatar :size="40" :src="review.reviewer_avatar" />
                   <div class="review-meta">
                     <span class="reviewer-name">{{ review.reviewer_name || '用户' }}</span>
                     <el-rate v-model="review.rating" disabled size="small" />

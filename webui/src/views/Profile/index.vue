@@ -47,7 +47,7 @@
           </el-menu-item>
           <el-menu-item index="wallet">
             <el-icon><Wallet /></el-icon>
-            <span>我的钱包</span>
+            <span>交易信息</span>
           </el-menu-item>
           <el-menu-item index="settings">
             <el-icon><Setting /></el-icon>
@@ -384,9 +384,9 @@
           </div>
         </div>
 
-        <!-- 我的钱包 -->
+        <!-- 交易信息 -->
         <div v-if="activeTab === 'wallet'" class="content-section">
-          <h2 class="section-title">我的钱包</h2>
+          <h2 class="section-title">交易信息</h2>
 
           <div class="wallet-content">
             <!-- 余额展示 -->

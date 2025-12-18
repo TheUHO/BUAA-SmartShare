@@ -69,7 +69,9 @@ def get_review_by_id(rid: int) -> Optional[Dict[str, Any]]:
         sql = """
         SELECT r.*,
                reviewer.username as reviewer_name,
+               reviewer.avatar_url as reviewer_avatar,
                reviewee.username as reviewee_name,
+               reviewee.avatar_url as reviewee_avatar,
                o.iid as item_id,
                i.title as item_title
         FROM reviews r
@@ -106,7 +108,9 @@ def get_review_by_order(oid: int) -> Optional[Dict[str, Any]]:
         sql = """
         SELECT r.*,
                reviewer.username as reviewer_name,
+               reviewer.avatar_url as reviewer_avatar,
                reviewee.username as reviewee_name,
+               reviewee.avatar_url as reviewee_avatar,
                o.iid as item_id,
                i.title as item_title
         FROM reviews r
@@ -189,7 +193,9 @@ def list_reviews(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = Non
         sql = f"""
         SELECT r.*,
                reviewer.username as reviewer_name,
+               reviewer.avatar_url as reviewer_avatar,
                reviewee.username as reviewee_name,
+               reviewee.avatar_url as reviewee_avatar,
                o.iid as item_id,
                i.title as item_title
         FROM reviews r
@@ -237,7 +243,9 @@ def get_reviews_by_user(uid: int, role: str = 'all', limit: int = 20, offset: in
             sql = """
             SELECT r.*,
                    reviewer.username as reviewer_name,
+                   reviewer.avatar_url as reviewer_avatar,
                    reviewee.username as reviewee_name,
+                   reviewee.avatar_url as reviewee_avatar,
                    o.iid as item_id,
                    i.title as item_title
             FROM reviews r

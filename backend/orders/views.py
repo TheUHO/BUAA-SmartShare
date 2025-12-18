@@ -313,7 +313,12 @@ def update_order_status(request, oid):
                 if isinstance(ar, str):
                     ar = datetime.fromisoformat(ar.replace('Z', '+00:00'))
 
+                # 修复：如果没有actual_return_time，使用当前时间作为实际归还时间
+                if not ar:
+                    ar = datetime.now()
+
                 ordered_days = ((et - st).days if (et and st) else 1)
+                # 使用实际归还时间计算实际使用天数
                 actual_days = ((ar - st).days if (ar and st) else ordered_days)
                 if actual_days <= 0:
                     actual_days = 1

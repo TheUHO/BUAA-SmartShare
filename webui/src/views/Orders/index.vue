@@ -118,18 +118,11 @@
                   <span class="amount">¥{{ parseFloat(order.total_rent || 0) + parseFloat(order.deposit || 0) }}</span>
                 </div>
               </div>
+            </div>
 
+            <div class="order-footer">
               <div class="order-actions">
-                <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
                 <!-- 作为物主的操作 -->
-                <el-button
-                  v-if="isStatus(order, 'active')"
-                  size="small"
-                  type="success"
-                  @click="completeOrder(order)"
-                >
-                  确认归还
-                </el-button>
                 <el-button
                   v-if="isStatus(order, 'active')"
                   size="small"
@@ -137,10 +130,8 @@
                 >
                   联系租客
                 </el-button>
+                <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
               </div>
-            </div>
-
-            <div class="order-footer">
               <span class="create-time">创建时间: {{ formatDateTime(order.created_at) }}</span>
             </div>
           </div>
@@ -229,9 +220,10 @@
                   <span class="amount" style="color:#E6A23C;">¥{{ parseFloat(order.deposit_frozen || order.deposit || 0) }}</span>
                 </div>
               </div>
+            </div>
 
+            <div class="order-footer">
               <div class="order-actions">
-                <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
                 <!-- 作为租客的操作 -->
                 <template v-if="isStatus(order, 'pending')">
                   <el-button
@@ -251,6 +243,14 @@
                   @click="cancelOrder(order)"
                 >
                   取消订单
+                </el-button>
+                <el-button
+                  v-if="isStatus(order, 'confirmed')"
+                  size="small"
+                  type="success"
+                  @click="startOrder(order)"
+                >
+                  开始租用
                 </el-button>
                 <el-button
                   v-if="isStatus(order, 'active')"
@@ -274,10 +274,8 @@
                 >
                   联系出租方
                 </el-button>
+                <el-button size="small" @click="viewOrderDetail(order)">查看详情</el-button>
               </div>
-            </div>
-
-            <div class="order-footer">
               <span class="create-time">创建时间: {{ formatDateTime(order.created_at) }}</span>
             </div>
           </div>
@@ -621,6 +619,30 @@ const viewOrderDetail = (order) => {
 }
 
 // 支付动作仍保留由物品详情发起；我的租赁界面不再重复提示已支付订单
+
+const startOrder = async (order) => {
+  try {
+    await ElMessageBox.confirm('确认开始租赁吗?', '提示', {
+      confirmButtonText: '确认开始',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    const resp = await orderApi.startRental(order.oid)
+    if (resp && resp.status === 'success') {
+      order.status = 'in_progress'
+      ElMessage.success('租赁已开始')
+      await loadMyOrders()
+    } else {
+      ElMessage.error('开始租赁失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('开始租赁失败:', error)
+      ElMessage.error('开始租赁失败，请重试')
+    }
+  }
+}
 
 const completeOrder = async (order) => {
   try {
@@ -970,20 +992,42 @@ onMounted(() => {
 
 .order-actions {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.order-actions-left {
+  display: flex;
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.order-actions-right {
+  display: flex;
+  gap: 10px;
+  align-items: center;
 }
 
 .order-footer {
   margin-top: 15px;
   padding-top: 15px;
   border-top: 1px solid #f0f0f0;
-  text-align: right;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .create-time {
   font-size: 12px;
   color: #c0c4cc;
+}
+
+.order-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 </style>
