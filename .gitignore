@@ -26,6 +26,10 @@ htmlcov/
 coverage.xml
 *.db
 node_modules/
+.idea/
+.vscode/
+CLAUDE.md
+package.json
 webui-example/*
 to-do.md
 project-structure
