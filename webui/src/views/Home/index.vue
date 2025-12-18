@@ -138,28 +138,7 @@
       </div>
     </div>
 
-    <!-- 平台统计 -->
-    <div class="statistics-section">
-      <div class="stats-container">
-        <div class="stat-item">
-          <div class="stat-number">{{ statistics.totalItems }}</div>
-          <div class="stat-label">物品总数</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ statistics.totalUsers }}</div>
-          <div class="stat-label">注册用户</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ statistics.totalOrders }}</div>
-          <div class="stat-label">成功订单</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ statistics.totalSavings }}</div>
-          <div class="stat-label">节省金额(元)</div>
-        </div>
-      </div>
     </div>
-  </div>
 </template>
 
 <script setup>
@@ -181,12 +160,6 @@ const itemsLoading = ref(false)
 const popularLoading = ref(false)
 const latestItems = ref([])
 const popularItems = ref([])
-const statistics = ref({
-  totalItems: 0,
-  totalUsers: 0,
-  totalOrders: 0,
-  totalSavings: 0
-})
 
 // 轮播横幅数据
 const banners = ref([
@@ -300,39 +273,10 @@ const fetchPopularItems = async () => {
   }
 }
 
-// 获取平台统计
-const fetchStatistics = async () => {
-  try {
-    // 调用后端统计API：GET /api/statistics/
-    const response = await request({
-      url: '/api/statistics/',
-      method: 'get'
-    })
-
-    if (response && response.status === 'success') {
-      statistics.value = response.data || {
-        totalItems: 0,
-        totalUsers: 0,
-        totalOrders: 0,
-        totalSavings: 0
-      }
-    }
-  } catch (error) {
-    console.error('获取统计数据失败:', error)
-    // 失败时使用零值默认数据
-    statistics.value = {
-      totalItems: 0,
-      totalUsers: 0,
-      totalOrders: 0,
-      totalSavings: 0
-    }
-  }
-}
 
 onMounted(() => {
   fetchLatestItems()
   fetchPopularItems()
-  fetchStatistics()
 })
 </script>
 
@@ -667,13 +611,5 @@ onMounted(() => {
     gap: 16px;
   }
 
-  .stats-container {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
   }
-
-  .stat-number {
-    font-size: 28px;
-  }
-}
 </style>
