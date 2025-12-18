@@ -357,10 +357,12 @@
             <div class="message-list" v-else>
               <div v-for="msg in receivedMessages" :key="msg.mid" class="message-item">
                 <div class="message-content-wrapper">
-                  <el-avatar :size="40" :src="msg.sender_avatar" />
+                  <el-avatar :size="40" :src="msg.sender_avatar || msg.receiver_avatar">
+                  {{ (msg.other_username || msg.sender_name || msg.sender_username || '用户').charAt(0).toUpperCase() }}
+                </el-avatar>
                   <div class="message-details">
-                    <div class="message-sender">{{ msg.other_username || msg.sender_name || '用户' }}</div>
-                    <div class="message-text" v-html="renderMarkdown(msg.content)"></div>
+                    <div class="message-sender">{{ getMessageSender(msg) }}</div>
+                    <div class="message-text" v-html="formatMessageContent(msg)"></div>
                     <div class="message-time">{{ formatTime(msg.created_at) }}</div>
                   </div>
                   <div v-if="!msg.is_read" class="unread-badge">未读</div>
@@ -1822,6 +1824,83 @@ const formatTime = (timeStr) => {
   if (diff < 604800000) return Math.floor(diff / 86400000) + '天前'
 
   return date.toLocaleDateString('zh-CN')
+}
+
+// 判断是否为系统通知
+const isSystemNotification = (message) => {
+  return message.message_type === 'notification' ||
+         (message.content && message.content.includes('"type": "system_notification"'))
+}
+
+
+// 解析系统通知数据
+const getNotificationData = (content) => {
+  try {
+    const parsed = JSON.parse(content)
+    if (parsed.type === 'system_notification') {
+      return {
+        title: parsed.title || '系统通知',
+        content: parsed.content || '',
+        type: parsed.notification_type || 'system',
+        priority: parsed.priority || 'normal'
+      }
+    }
+  } catch (e) {
+    // 解析失败
+  }
+  return null
+}
+
+// 格式化消息内容（处理系统通知）
+const formatMessageContent = (message) => {
+  // 检查是否为系统通知
+  if (isSystemNotification(message)) {
+    const notifData = getNotificationData(message.content)
+    if (notifData) {
+      // 系统通知显示为卡片样式
+      const typeColors = {
+        'system': '#409EFF',
+        'activity': '#67C23A',
+        'maintenance': '#E6A23C',
+        'security': '#F56C6C'
+      }
+      const color = typeColors[notifData.type] || '#409EFF'
+
+      return `<div class="system-notification-card" style="border-left: 4px solid ${color}; padding: 12px; margin: 8px 0; background: #f9f9f9; border-radius: 4px;">
+        <div style="font-weight: bold; color: #303133; margin-bottom: 8px;">
+          <span style="background: ${color}; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 8px;">
+            ${notifData.type === 'system' ? '系统' : notifData.type === 'activity' ? '活动' : notifData.type === 'maintenance' ? '维护' : '安全'}
+          </span>
+          ${notifData.title}
+        </div>
+        <div style="color: #606266; line-height: 1.5; white-space: pre-wrap;">${notifData.content}</div>
+      </div>`
+    }
+  }
+
+  // 普通消息使用原有的markdown渲染
+  return renderMarkdown(message.content)
+}
+
+
+// 获取消息发送者名称
+const getMessageSender = (message) => {
+  // 优先使用 other_username（这是消息API中提供的对话对方用户名）
+  if (message.other_username) {
+    return message.other_username
+  }
+
+  // 其次使用 sender_name
+  if (message.sender_name) {
+    return message.sender_name
+  }
+
+  // 最后使用 sender_username
+  if (message.sender_username) {
+    return message.sender_username
+  }
+
+  return '用户'
 }
 
 onMounted(async () => {

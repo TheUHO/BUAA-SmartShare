@@ -23,14 +23,8 @@
           :class="{ active: selectedConversation?.otherUserId === conversation.otherUserId }"
           @click="selectConversation(conversation)"
         >
-          <!-- 系统通知显示特殊图标，普通用户显示头像 -->
-          <template v-if="conversation.isSystemNotification">
-            <div class="system-notification-avatar">
-              <el-icon :size="24"><Bell /></el-icon>
-            </div>
-          </template>
+          <!-- 统一使用用户头像 -->
           <el-avatar
-            v-else
             :size="40"
             :src="conversation.avatar"
             :icon="User"
@@ -358,18 +352,14 @@ const loadConversations = async () => {
       const rawConversations = response.data.conversations || []
       conversations.value = rawConversations.map(c => {
         // 检查是否是系统通知（发送者为管理员且消息是系统通知格式）
-        const isSystemNotification = checkIfSystemNotification(c.last_message)
-
         return {
           otherUserId: c.other_user_uid,
-          otherUserName: isSystemNotification ? '系统管理员' : c.other_username,
-          avatar: isSystemNotification
-            ? null // 系统通知不显示头像，使用默认图标
-            : (c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_name}`),
+          otherUserName: c.other_username,
+          avatar: c.other_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.other_user_name}`,
           lastMessage: c.last_message,
           lastMessageTime: c.last_message_time,
           unreadCount: c.unread_count,
-          isSystemNotification: isSystemNotification
+          isSystemNotification: checkIfSystemNotification(c.last_message)
         }
       })
       console.log(`加载了 ${conversations.value.length} 个对话`)
@@ -688,18 +678,6 @@ const getNotificationPriorityText = (priority) => {
   gap: 4px;
 }
 
-/* 系统通知在对话列表中的特殊样式 */
-.system-notification-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #409eff 0%, #67c23a 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  flex-shrink: 0;
-}
 
 .time {
   font-size: 11px;
