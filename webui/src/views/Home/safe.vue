@@ -213,18 +213,16 @@ const handleBannerClick = (banner) => {
   }
 }
 
-const loadData = async () => {
+const loadLatestItems = async () => {
   try {
-    // 加载真实的分类数据
-    await appStore.loadCategories()
-    console.log('分类数据加载完成')
-
-    // 🆕 调用真实的物品列表API
-    console.log('正在加载物品列表...')
-    const response = await itemApi.getItems({ limit: 8 })
-    console.log('物品列表API响应:', response)
-
-
+    console.log('正在加载最新发布物品...')
+    const response = await itemApi.getItems({
+      limit: 6,
+      sortBy: 'created_at',
+      sortOrder: 'desc',
+      status: 'available'
+    })
+    console.log('最新物品API响应:', response)
 
     // 兼容多种返回格式 (直接数组、DRF分页results、或包装data)
     let itemsData = [];
@@ -249,11 +247,85 @@ const loadData = async () => {
       }))
 
       latestItems.value = items
-      popularItems.value = [...items] // 暂时使用相同数据
+      console.log('最新发布物品加载:', items.length, '个物品')
+      return true
+    } else {
+      console.log('最新发布物品数据为空')
+      latestItems.value = []
+      return false
+    }
 
-      console.log('首页物品列表加载:', items.length, '个物品')
-      ElMessage.success(`首页加载成功，显示 ${items.length} 个物品`)
+  } catch (error) {
+    console.log('❌ 加载最新发布物品失败:', error)
+    latestItems.value = []
+    return false
+  }
+}
 
+const loadPopularItems = async () => {
+  try {
+    console.log('正在加载热门推荐物品...')
+    const response = await itemApi.getItems({
+      limit: 6,
+      sortBy: 'view_count',
+      sortOrder: 'desc',
+      status: 'available'
+    })
+    console.log('热门物品API响应:', response)
+
+    // 兼容多种返回格式 (直接数组、DRF分页results、或包装data)
+    let itemsData = [];
+    if (response && response.data) {
+      if (Array.isArray(response.data)) itemsData = response.data;
+      else if (Array.isArray(response.data.results)) itemsData = response.data.results;
+      else if (Array.isArray(response.data.data)) itemsData = response.data.data;
+    }
+
+    if (itemsData.length > 0) {
+      // 处理真实API数据
+      const items = itemsData.map(item => ({
+        iid: item.iid,
+        iname: item.title, // API返回title字段
+        rent_price: parseFloat(item.daily_rent), // API返回daily_rent字段
+        images: item.image_urls || ['/src/assets/images/item-placeholder.jpg'],
+        category_name: item.category_name,
+        location: item.location || item.campus,
+        status: item.status,
+        view_count: item.view_count || 0,
+        rent_count: item.rent_count || 0
+      }))
+
+      popularItems.value = items
+      console.log('热门推荐物品加载:', items.length, '个物品')
+      return true
+    } else {
+      console.log('热门推荐物品数据为空')
+      popularItems.value = []
+      return false
+    }
+
+  } catch (error) {
+    console.log('❌ 加载热门推荐物品失败:', error)
+    popularItems.value = []
+    return false
+  }
+}
+
+const loadData = async () => {
+  try {
+    // 加载真实的分类数据
+    await appStore.loadCategories()
+    console.log('分类数据加载完成')
+
+    // 并行加载最新发布和热门推荐物品
+    const [latestLoaded, popularLoaded] = await Promise.all([
+      loadLatestItems(),
+      loadPopularItems()
+    ])
+
+    if (latestLoaded || popularLoaded) {
+      const totalLoaded = (latestItems.value?.length || 0) + (popularItems.value?.length || 0)
+      ElMessage.success(`首页加载成功，显示 ${totalLoaded} 个物品`)
     } else {
       throw new Error('API返回数据为空')
     }

@@ -47,6 +47,9 @@ def list_items(request):
         # 获取查询参数
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
+        # 支持驼峰和下划线两种命名方式
+        sort_by = request.GET.get('sortBy') or request.GET.get('sort_by', 'created_at')
+        sort_order = request.GET.get('sortOrder') or request.GET.get('sort_order', 'desc')
 
         # 构建过滤条件
         filters = {}
@@ -73,7 +76,8 @@ def list_items(request):
             filters['search'] = request.GET.get('search')
 
         # 获取物品列表
-        items = db.list_items(limit=limit, offset=offset, filters=filters)
+        items = db.list_items(limit=limit, offset=offset, filters=filters,
+                              sort_by=sort_by, sort_order=sort_order)
 
         # 序列化数据
         serialized_items = serialize_item_data(items)

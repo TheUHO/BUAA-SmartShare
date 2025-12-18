@@ -91,7 +91,8 @@ def get_item_by_id(iid: int) -> Optional[Dict[str, Any]]:
         return None
 
 
-def list_items(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+def list_items(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None,
+                sort_by: str = 'created_at', sort_order: str = 'desc') -> List[Dict[str, Any]]:
     """
     获取物品列表
 
@@ -106,6 +107,8 @@ def list_items(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None)
             - min_rent: 最小日租金
             - max_rent: 最大日租金
             - search: 搜索关键词（标题、描述）
+        sort_by: 排序字段，支持：created_at, view_count, rent_count, daily_rent, title
+        sort_order: 排序方向，asc 或 desc
 
     Returns:
         物品列表
@@ -156,13 +159,25 @@ def list_items(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None)
             else:
                 where_clause = "WHERE i.status != 'removed'"
 
+        # 验证排序字段，防止SQL注入
+        allowed_sort_fields = {
+            'created_at', 'view_count', 'rent_count', 'daily_rent', 'title'
+        }
+        if sort_by not in allowed_sort_fields:
+            sort_by = 'created_at'
+
+        # 验证排序方向
+        sort_order = sort_order.lower()
+        if sort_order not in ('asc', 'desc'):
+            sort_order = 'desc'
+
         sql = f"""
         SELECT i.*, c.cname as category_name, u.username as owner_name
         FROM items i
         LEFT JOIN categories c ON i.cid = c.cid
         LEFT JOIN users u ON i.owner_uid = u.uid
         {where_clause}
-        ORDER BY i.created_at DESC
+        ORDER BY i.{sort_by} {sort_order.upper()}
         LIMIT %s OFFSET %s
         """
 
