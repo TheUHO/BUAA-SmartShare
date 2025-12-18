@@ -549,7 +549,8 @@
                 </el-card>
               </el-col>
 
-              <el-col :span="24">
+              <!-- 隐私设置卡片已关闭 -->
+              <!-- <el-col :span="24">
                 <el-card shadow="hover">
                   <template #header>
                     <div class="card-header">隐私设置</div>
@@ -573,7 +574,7 @@
                     </el-form-item>
                   </el-form>
                 </el-card>
-              </el-col>
+              </el-col> -->
 
               <el-col :span="24">
                 <el-card shadow="hover">
@@ -713,12 +714,12 @@ const paginatedTransactions = computed(() => {
   return list.slice(start, start + txPageSize.value)
 })
 
-// 隐私设置
-const privacySettings = ref({
-  allowViewItems: true,
-  allowMessage: true,
-  showRating: true
-})
+// 隐私设置（已关闭）
+// const privacySettings = ref({
+//   allowViewItems: true,
+//   allowMessage: true,
+//   showRating: true
+// })
 
 // 计算属性
 const userInfo = computed(() => userStore.userInfo || {})
@@ -1776,20 +1777,21 @@ const changePassword = async () => {
   }
 }
 
-const savePrivacySettings = async () => {
-  try {
-    // 调用用户API保存隐私设置：POST /users/{uid}/privacy/
-    const response = await userApi.updatePrivacy?.(userInfo.value.uid, privacySettings.value)
-    if (response && response.status === 'success') {
-      ElMessage.success('隐私设置已保存')
-    } else {
-      throw new Error(response?.message || '保存失败')
-    }
-  } catch (error) {
-    console.error('保存隐私设置失败:', error)
-    ElMessage.error('保存失败，请重试')
-  }
-}
+// 隐私设置保存功能（已关闭）
+// const savePrivacySettings = async () => {
+//   try {
+//     // 调用用户API保存隐私设置：POST /users/{uid}/privacy/
+//     const response = await userApi.updatePrivacy?.(userInfo.value.uid, privacySettings.value)
+//     if (response && response.status === 'success') {
+//       ElMessage.success('隐私设置已保存')
+//     } else {
+//       throw new Error(response?.message || '保存失败')
+//     }
+//   } catch (error) {
+//     console.error('保存隐私设置失败:', error)
+//     ElMessage.error('保存失败，请重试')
+//   }
+// }
 
 const logout = async () => {
   try {
