@@ -7,7 +7,7 @@
           <div class="banner-content" :style="{ background: banner.gradient }">
             <h3>{{ banner.title }}</h3>
             <p>{{ banner.description }}</p>
-            <el-button type="primary" size="large">
+            <el-button type="primary" size="large" @click="handleBannerClick(banner)">
               {{ banner.buttonText }}
               <el-icon><ArrowRight /></el-icon>
             </el-button>
@@ -111,28 +111,7 @@
       </div>
     </div>
 
-    <!-- 统计信息 -->
-    <div class="stats-section">
-      <div class="stats-grid">
-        <div class="stat-item">
-          <div class="stat-number">{{ stats.totalUsers }}</div>
-          <div class="stat-label">注册用户</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ stats.totalItems }}</div>
-          <div class="stat-label">上架物品</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ stats.totalOrders }}</div>
-          <div class="stat-label">成功订单</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-number">{{ stats.totalCategories }}</div>
-          <div class="stat-label">商品分类</div>
-        </div>
-      </div>
     </div>
-  </div>
 </template>
 
 <script setup>
@@ -161,12 +140,6 @@ const categoryIcons = {
 // 响应式数据
 const latestItems = ref([])
 const popularItems = ref([])
-const stats = ref({
-  totalUsers: 0,
-  totalItems: 0,
-  totalOrders: 0,
-  totalCategories: 0
-})
 
 // 轮播图数据
 const banners = ref([
@@ -215,6 +188,29 @@ const goToCategory = (categoryId) => {
 
 const goToItem = (itemId) => {
   router.push(`/items/${itemId}`)
+}
+
+// 处理横幅按钮点击事件
+const handleBannerClick = (banner) => {
+  // 根据横幅ID执行不同的操作
+  switch (banner.id) {
+    case 1:
+      // "立即探索" - 跳转到物品列表
+      router.push('/items')
+      break
+    case 2:
+      // "了解更多" - 可以跳转到关于页面或帮助中心
+      // 暂时跳转到物品列表，等有了关于页面再修改
+      router.push('/items')
+      break
+    case 3:
+      // "发布物品" - 跳转到发布页面
+      router.push('/publish')
+      break
+    default:
+      // 默认跳转到物品列表
+      router.push('/items')
+  }
 }
 
 const loadData = async () => {
@@ -472,35 +468,6 @@ onMounted(() => {
   gap: 4px;
 }
 
-/* 统计信息样式 */
-.stats-section {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 16px;
-  padding: 40px;
-  color: white;
-  margin-bottom: 40px;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 32px;
-}
-
-.stat-item {
-  text-align: center;
-}
-
-.stat-number {
-  font-size: 2.5rem;
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.stat-label {
-  font-size: 1rem;
-  opacity: 0.9;
-}
 
 /* 响应式设计 */
 @media (max-width: 768px) {
