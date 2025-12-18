@@ -72,7 +72,7 @@ def update_user_view(request, uid):
 			return JsonResponse({'status': 'error', 'message': 'User not found'}, status=404)
 
 		# 准备更新数据（只允许更新特定字段）
-		allowed_fields = {'username', 'email', 'phone', 'avatar_url', 'coin', 'credit_score'}
+		allowed_fields = {'username', 'email', 'phone', 'avatar_url', 'coin', 'credit_score', 'student_id'}
 		updates = {}
 		for key, value in payload.items():
 			if key in allowed_fields:

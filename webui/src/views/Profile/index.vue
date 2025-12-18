@@ -532,6 +532,13 @@
                       </div>
                     </el-form-item>
 
+                    <el-form-item label="学号">
+                      <div class="setting-item">
+                        <span>{{ userInfo.student_id || '未设置' }}</span>
+                        <el-button link type="primary" @click="editStudentId">编辑</el-button>
+                      </div>
+                    </el-form-item>
+
                     <el-form-item label="密码">
                       <div class="setting-item">
                         <span>••••••••</span>
@@ -1648,6 +1655,51 @@ const editPhone = async () => {
     if (error === 'cancel') return
     console.error('编辑手机号异常:', error)
     ElMessage.error(error.message || '手机号更新失败，请重试')
+  }
+}
+
+const editStudentId = async () => {
+  try {
+    const { value: studentId } = await ElMessageBox.prompt(
+      '请输入您的学号:',
+      '编辑学号',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        inputType: 'text',
+        inputValue: userInfo.value.student_id || '',
+        inputValidator: (value) => {
+          if (!value) return '请输入学号'
+          // 简单的学号格式验证（可根据实际需求调整）
+          const studentIdRegex = /^[a-zA-Z0-9]+$/
+          if (!studentIdRegex.test(value)) return '学号只能包含字母和数字'
+          return true
+        }
+      }
+    )
+
+    // 调用API更新学号
+    const response = await userApi.updateUser(userInfo.value.uid, { student_id: studentId })
+    console.log('[DEBUG] 更新学号响应:', response)
+    console.log('[DEBUG] 响应类型:', typeof response)
+    console.log('[DEBUG] 响应内容:', JSON.stringify(response))
+
+    if (response && response.status === 'success') {
+      // 更新本地状态
+      userStore.updateUserInfo({ student_id: studentId })
+      // 重新加载用户信息确保同步
+      await refreshUserInfo()
+      ElMessage.success('学号已更新')
+    } else {
+      const errorMsg = response?.message || '学号更新失败'
+      console.error('[ERROR] 更新失败:', errorMsg, '完整响应:', response)
+      ElMessage.error(errorMsg)
+      throw new Error(errorMsg)
+    }
+  } catch (error) {
+    if (error === 'cancel') return
+    console.error('编辑学号异常:', error)
+    ElMessage.error(error.message || '学号更新失败，请重试')
   }
 }
 
