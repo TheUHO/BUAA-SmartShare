@@ -166,3 +166,56 @@ def update_privacy_view(request, uid):
 		return JsonResponse({'status': 'error', 'message': 'Invalid user ID'}, status=400)
 	except Exception as e:
 		return JsonResponse({'status': 'error', 'message': f'保存失败: {str(e)}'}, status=500)
+
+
+@csrf_exempt
+def change_password_view(request, uid):
+	"""修改用户密码，POST /users/<uid>/change-password/"""
+	if request.method != 'POST':
+		return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
+	try:
+		# 打印调试信息
+		print(f"Request body: {request.body}")
+		payload = json.loads(request.body.decode('utf-8'))
+		print(f"Parsed payload: {payload}")
+	except Exception as e:
+		print(f"JSON解析错误: {e}")
+		return JsonResponse({'status': 'error', 'message': f'Invalid JSON: {str(e)}'}, status=400)
+
+	try:
+		uid = int(uid)
+		old_password = payload.get('old_password')
+		new_password = payload.get('new_password')
+
+		print(f"DEBUG: uid={uid}, old_password='{old_password}', new_password='{new_password}'")
+
+		if not old_password or not new_password:
+			print("DEBUG: 密码为空验证失败")
+			return JsonResponse({'status': 'error', 'message': '原密码和新密码不能为空'}, status=400)
+
+		# 验证新密码长度
+		if len(new_password) < 6:
+			print(f"DEBUG: 新密码长度验证失败: {len(new_password)} < 6")
+			return JsonResponse({'status': 'error', 'message': '新密码长度不能少于6位'}, status=400)
+
+		print("DEBUG: 开始调用数据库层修改密码")
+		# 调用数据库层修改密码
+		success = user_db.change_password(uid, old_password, new_password)
+		print(f"DEBUG: 数据库层返回结果: {success}")
+
+		if success:
+			return JsonResponse({'status': 'success', 'message': '密码修改成功'})
+		elif success is False:
+			print("DEBUG: 原密码错误")
+			return JsonResponse({'status': 'error', 'message': '原密码错误'}, status=400)
+		else:
+			print("DEBUG: 修改密码失败")
+			return JsonResponse({'status': 'error', 'message': '修改密码失败'}, status=500)
+
+	except ValueError as e:
+		print(f"DEBUG: ValueError: {e}")
+		return JsonResponse({'status': 'error', 'message': 'Invalid user ID'}, status=400)
+	except Exception as e:
+		print(f"DEBUG: Exception: {e}")
+		return JsonResponse({'status': 'error', 'message': f'修改密码失败: {str(e)}'}, status=500)

@@ -14,7 +14,7 @@ export const userApi = {
   // 获取用户详情
   getUserById(uid) {
     return request({
-      url: `/users/${uid}/`,
+      url: `/users/${uid}`,
       method: 'get'
     })
   },
