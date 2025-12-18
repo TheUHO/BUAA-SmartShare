@@ -8,35 +8,22 @@
 - [ ] 意见反馈
 - [x] 账户设置-显示的手机号和邮箱不是后端的正确数据，而且修改这两个内容的时候可以修改后端数据，但前端会错误地显示修改失败，前端字段也没有更新
 - [ ] 账户设置-修改密码失败
-    ```
-    Failed to load resource: the 3000/api/users/6/change-password/:1 server responded with a status of 404 (Not Found)
-    request.js:41 API 请求错误:
-    AxiosError
-    (anonymous)	@	request.js:41
-    index.vue:2028 修改密码失败:
-    AxiosError
-    changePassword	@	index.vue:2028
-    ```
-- [ ] 账户设置-隐私设置只是前端支持，实际上后端还不支持
+- [ ] 账户设置-隐私设置后端不支持，移除前端的相关内容
 
+# 首页
+- [ ] 去除“其他”这个分类
+
+
+# 角色区分
+- [ ] 区分管理员和普通学生（后端的role字段可以区分）：前端中为管理员在webui/src/views/Layout/index.vue侧边栏开设新的功能“发布通知”
+- [ ] 管理员发布通知后，为所有普通用户产生一条来自管理员、类型是notification的消息。可以在消息列表中查看
 
 # 业务功能
 
 ## 租用
 - [x] 确认租用的弹窗中所有东西堆在一起，没有换行
 - [x] 【立即修复】物品列表中物品的租赁次数显示有误，有被成功租赁过的物品显示0次租赁（购物车图标后面的数字） (已修复：更新数据库中所有物品的rent_count字段)
-- [x] 确认租用后报错（只不过我的订单里正常出现了这条新订单，物品拥有者也成功看到了这条租赁申请）：
-    ```
-    Failed to load resource: the server responded with a status of 500 (Internal Server Error)
-    request.js:45 API 请求错误:
-    AxiosError
-    (anonymous)	@	request.js:45
-    index.vue:533 自动支付失败，订单已创建:
-    AxiosError
-    handleRent	@	index.vue:533
-    lockdown-install.js:1 SES_UNCAUGHT_EXCEPTION: null
-    (anonymous)	@	lockdown-install.js:1
-    ```
+- [x] 确认租用后报错（只不过我的订单里正常出现了这条新订单，物品拥有者也成功看到了这条租赁申请）
 - [x] 现在租赁申请成功后卡片依然直接显示已确认而非待确认，虽然显示“订单已支付成功！等待出租方确认。”但实际上并没有扣款也不是显示待确认，请理清发起和支付订单的逻辑，初始状态就是pending，然后自动扣款，如果成功则等待物主确认。
 - [x] 添加押金冻结/退还的字段与接口，并在完成时结算（如果提前归还按照实际使用时长计算最终金额，完成退还）
 - [x] 为支付订单和退还押金等生成交易流水，完善相关接口和前端显示
@@ -63,13 +50,10 @@
 - [x] “我的出租”中的进行中的订单筛选有误，有进行中的订单但没显示出来
 - [x] 个人中心-“我的物品”中的已租出的订单筛选有误，有被租借的物品但没显示出来
 - [x] 个人中心页面（http://localhost:3000/profile?tab=overview）跳转到我的订单（http://localhost:3000/profile?tab=my-rentals）错误，应该直接路由到http://localhost:3000/orders/my-rentals。
-- [x] 订单完成后进行评价返回500错误：
-    ```
-    订单状态: completed, 租客: 5, 物主: 2, 当前用户: 5
-    订单 45 可以被用户 5 评价
-    创建评论失败: 'int' object has no attribute 'get'
-    Internal Server Error: /api/reviews/create/
-    ```
+- [x] 订单完成后进行评价返回500错误l Server Error: /api/reviews/create/
+- [ ] 个人中心-我的租赁中每条订单的“查看详情”“评价”等按钮移动到卡片左下角而不是卡片右侧同理，还有“已支付，等待无主确认”的状态按钮也要移动到左下角
+- [ ] “开始租赁”的按钮必须点击“查看详情”并进入详情页才会显示，这不方便。在“查看详情”“评价”的卡片中也添加上（也是左下角）。
+- [ ] 订单结算时计入的完成时间不是actual_return_data，导致日租金计算有误。比如，现在还没到开始租用时间就点击归还，会扣除日租金
 
 ## 物品管理
 - [x] 下架、删除操作时检查是否有订单正在进行
@@ -79,3 +63,6 @@
 
 ## 聊天
 - [x] 对话列表中每条对话显示的不是最新一条消息
+
+## 评论
+- [ ] 头像显示失败，是默认的灰色
