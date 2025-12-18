@@ -205,21 +205,7 @@
               </el-descriptions>
             </el-card>
 
-            <!-- 最近活动 -->
-            <el-card class="info-card" header="最近活动">
-              <el-timeline>
-                <el-timeline-item
-                  v-for="activity in recentActivities"
-                  :key="activity.id"
-                  :timestamp="activity.time"
-                  :type="activity.type"
-                >
-                  {{ activity.content }}
-                </el-timeline-item>
-              </el-timeline>
-              <el-empty v-if="recentActivities.length === 0" description="暂无最近活动" :image-size="100" />
-            </el-card>
-          </div>
+            </div>
         </div>
 
         <!-- 我的物品 -->
@@ -688,8 +674,6 @@ const loadMyOrders = async () => {
   }
 }
 
-// 近期活动
-const recentActivities = ref([])
 
 // 收藏相关
 const favorites = ref([])
