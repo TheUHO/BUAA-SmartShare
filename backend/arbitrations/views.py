@@ -1,74 +1,152 @@
 """
-Arbitrations 应用的视图模块
+仲裁功能视图模块
 """
 
-from django.http import JsonResponse
+from django.shortcuts import render
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods
 import json
-from . import db
+import logging
+
+# 添加日志
+logger = logging.getLogger(__name__)
+
+from . import db as arbitration_db
+from orders import db as order_db
+from users import db as user_db
 
 
 def health_check(request):
     """健康检查"""
-    return JsonResponse({'status': 'ok', 'service': 'arbitrations'})
+    return JsonResponse({'status': 'ok', 'module': 'arbitrations'})
 
 
-@require_http_methods(["GET"])
-def list_arbitrations(request):
-    """获取仲裁列表"""
+@csrf_exempt
+def create_arbitration_view(request):
+    """
+    创建仲裁申请
+    POST /api/arbitrations/create/
+    """
+    logger.info("=== 开始创建仲裁申请 ===")
+
+    if request.method != 'POST':
+        logger.error(f"请求方法错误: {request.method}")
+        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
     try:
-        # 获取查询参数
-        limit = int(request.GET.get('limit', 20))
-        offset = int(request.GET.get('offset', 0))
-        
-        # 构建过滤条件
-        filters = {}
-        
-        if request.GET.get('status'):
-            filters['status'] = request.GET.get('status')
-        
-        if request.GET.get('complainant_uid'):
-            filters['complainant_uid'] = int(request.GET.get('complainant_uid'))
-        
-        if request.GET.get('respondent_uid'):
-            filters['respondent_uid'] = int(request.GET.get('respondent_uid'))
-        
-        if request.GET.get('arbitrator_uid'):
-            filters['arbitrator_uid'] = int(request.GET.get('arbitrator_uid'))
-        
-        if request.GET.get('order_id'):
-            filters['order_id'] = int(request.GET.get('order_id'))
-        
-        if request.GET.get('start_date'):
-            filters['start_date'] = request.GET.get('start_date')
-        
-        if request.GET.get('end_date'):
-            filters['end_date'] = request.GET.get('end_date')
-        
-        # 获取仲裁列表
-        arbitrations = db.list_arbitrations(limit=limit, offset=offset, filters=filters)
-        
-        return JsonResponse({
-            'status': 'success',
-            'data': arbitrations,
-            'count': len(arbitrations)
-        })
-        
-    except Exception as e:
+        logger.info(f"请求体: {request.body}")
+        data = json.loads(request.body.decode('utf-8'))
+        logger.info(f"解析后的数据: {data}")
+
+        # 验证必需字段
+        required_fields = ['oid', 'applicant_uid', 'respondent_uid', 'dispute_reason']
+        for field in required_fields:
+            if field not in data or not data[field]:
+                logger.error(f"缺少必需字段: {field}")
+                return JsonResponse({
+                    'status': 'error',
+                    'message': f'缺少必需字段: {field}'
+                }, status=400)
+
+        oid = data['oid']
+        applicant_uid = data['applicant_uid']
+        respondent_uid = data['respondent_uid']
+        dispute_reason = data['dispute_reason']
+        evidence_urls = data.get('evidence_urls', [])
+
+        logger.info(f"仲裁参数 - oid: {oid}, applicant_uid: {applicant_uid}, respondent_uid: {respondent_uid}")
+        logger.info(f"争议原因: {dispute_reason}")
+        logger.info(f"证据数量: {len(evidence_urls)}")
+
+        # 验证用户权限
+        logger.info("开始查询订单信息...")
+        order = order_db.get_order_by_id(oid)
+
+        if not order:
+            logger.error(f"订单不存在: oid={oid}")
+            return JsonResponse({
+                'status': 'error',
+                'message': '订单不存在'
+            }, status=404)
+
+        logger.info(f"查询到的订单信息: {order}")
+
+        # 检查申请人是否是订单的参与者
+        # get_order_by_id 已经通过 JOIN 返回了 owner_uid
+        if (applicant_uid != order['renter_uid'] and
+            applicant_uid != order['owner_uid']):
+            logger.error(f"权限检查失败 - 申请人: {applicant_uid}, 租客: {order['renter_uid']}, 物主: {order['owner_uid']}")
+            return JsonResponse({
+                'status': 'error',
+                'message': '您不是订单的参与者，无法申请仲裁'
+            }, status=403)
+
+        # 如果没有指定被申请人，自动确定
+        if respondent_uid == 'auto':
+            logger.info("自动确定被申请人...")
+            if applicant_uid == order['renter_uid']:
+                respondent_uid = order['owner_uid']
+                logger.info(f"申请人是租客，被申请人设为物主: {respondent_uid}")
+            else:
+                respondent_uid = order['renter_uid']
+                logger.info(f"申请人是物主，被申请人设为租客: {respondent_uid}")
+
+        logger.info("开始创建仲裁...")
+        # 创建仲裁
+        aid = arbitration_db.create_arbitration(
+            oid=oid,
+            applicant_uid=applicant_uid,
+            respondent_uid=respondent_uid,
+            dispute_reason=dispute_reason,
+            evidence_urls=evidence_urls
+        )
+
+        logger.info(f"仲裁创建结果 - aid: {aid}")
+
+        if aid:
+            # 获取创建的仲裁详情
+            logger.info("获取仲裁详情...")
+            arbitration = arbitration_db.get_arbitration_by_id(aid)
+            logger.info(f"仲裁详情: {arbitration}")
+
+            return JsonResponse({
+                'status': 'success',
+                'message': '仲裁申请创建成功',
+                'data': arbitration
+            })
+        else:
+            logger.error("创建仲裁返回None")
+            return JsonResponse({
+                'status': 'error',
+                'message': '创建仲裁申请失败'
+            }, status=500)
+
+    except json.JSONDecodeError as e:
+        logger.error(f"JSON解析错误: {e}")
         return JsonResponse({
             'status': 'error',
-            'message': f'获取仲裁列表失败: {str(e)}'
+            'message': '无效的JSON数据'
+        }, status=400)
+    except Exception as e:
+        logger.error(f"创建仲裁申请异常: {e}", exc_info=True)
+        return JsonResponse({
+            'status': 'error',
+            'message': f'创建仲裁申请失败: {str(e)}'
         }, status=500)
 
 
-@require_http_methods(["GET"])
-def get_arbitration(request, arbitration_id):
-    """根据ID获取仲裁详情"""
+@csrf_exempt
+def get_arbitration_view(request, aid):
+    """
+    获取仲裁详情
+    GET /api/arbitrations/<aid>/
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
     try:
-        arbitration_id = int(arbitration_id)
-        arbitration = db.get_arbitration_by_id(arbitration_id)
-        
+        arbitration = arbitration_db.get_arbitration_by_id(int(aid))
+
         if arbitration:
             return JsonResponse({
                 'status': 'success',
@@ -77,9 +155,9 @@ def get_arbitration(request, arbitration_id):
         else:
             return JsonResponse({
                 'status': 'error',
-                'message': '仲裁不存在'
+                'message': '仲裁记录不存在'
             }, status=404)
-            
+
     except ValueError:
         return JsonResponse({
             'status': 'error',
@@ -93,485 +171,185 @@ def get_arbitration(request, arbitration_id):
 
 
 @csrf_exempt
-@require_http_methods(["POST"])
-def create_arbitration(request):
-    """创建仲裁申请"""
+def resolve_arbitration_view(request, aid):
+    """
+    解决仲裁
+    POST /api/arbitrations/<aid>/resolve/
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
     try:
-        data = json.loads(request.body)
-        
+        data = json.loads(request.body.decode('utf-8'))
+
         # 验证必需字段
-        required_fields = ['order_id', 'complainant_uid', 'respondent_uid', 'complaint_reason']
-        for field in required_fields:
-            if field not in data:
-                return JsonResponse({
-                    'status': 'error',
-                    'message': f'缺少必需字段: {field}'
-                }, status=400)
-        
-        # 检查是否可以创建仲裁
-        can_create, message = db.check_can_create_arbitration(
-            data['order_id'], 
-            data['complainant_uid']
+        if 'decision' not in data or not data['decision']:
+            return JsonResponse({
+                'status': 'error',
+                'message': '缺少仲裁决定'
+            }, status=400)
+
+        decision = data['decision']
+        admin_uid = data.get('admin_uid')
+        penalty_amount = float(data.get('penalty_amount', 0.0))
+        penalized_user_uid = data.get('penalized_user_uid')
+
+        # 解决仲裁
+        success = arbitration_db.resolve_arbitration(
+            aid=int(aid),
+            admin_uid=admin_uid,
+            decision=decision,
+            penalty_amount=penalty_amount,
+            penalized_user_uid=penalized_user_uid
         )
-        
-        if not can_create:
-            return JsonResponse({
-                'status': 'error',
-                'message': message
-            }, status=400)
-        
-        # 创建仲裁申请
-        arbitration_id = db.create_arbitration(
-            order_id=data['order_id'],
-            complainant_uid=data['complainant_uid'],
-            respondent_uid=data['respondent_uid'],
-            complaint_reason=data['complaint_reason'],
-            description=data.get('description')
-        )
-        
-        if arbitration_id:
-            # 获取创建的仲裁信息
-            arbitration = db.get_arbitration_by_id(arbitration_id)
+
+        if success:
+            # 获取仲裁详情以便发送通知
+            arbitration = arbitration_db.get_arbitration_by_id(int(aid))
+
             return JsonResponse({
                 'status': 'success',
-                'message': '仲裁申请创建成功',
-                'data': arbitration
-            }, status=201)
+                'message': '仲裁解决成功',
+                'data': {
+                    'aid': aid,
+                    'decision': decision,
+                    'penalty_amount': penalty_amount
+                }
+            })
         else:
             return JsonResponse({
                 'status': 'error',
-                'message': '创建仲裁申请失败'
+                'message': '解决仲裁失败'
             }, status=500)
-            
+
     except json.JSONDecodeError:
         return JsonResponse({
             'status': 'error',
             'message': '无效的JSON数据'
         }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'创建仲裁申请失败: {str(e)}'
-        }, status=500)
-
-
-@csrf_exempt
-@require_http_methods(["PUT"])
-def assign_arbitrator(request, arbitration_id):
-    """分配仲裁员"""
-    try:
-        arbitration_id = int(arbitration_id)
-        data = json.loads(request.body)
-        
-        # 验证必需字段
-        if 'arbitrator_uid' not in data:
-            return JsonResponse({
-                'status': 'error',
-                'message': '缺少仲裁员ID'
-            }, status=400)
-        
-        # 检查仲裁是否存在
-        arbitration = db.get_arbitration_by_id(arbitration_id)
-        if not arbitration:
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁不存在'
-            }, status=404)
-        
-        # 检查仲裁状态
-        if arbitration['status'] != 'pending':
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁状态不允许分配仲裁员'
-            }, status=400)
-        
-        # 分配仲裁员
-        success = db.assign_arbitrator(arbitration_id, data['arbitrator_uid'])
-        
-        if success:
-            # 获取更新后的仲裁信息
-            arbitration = db.get_arbitration_by_id(arbitration_id)
-            return JsonResponse({
-                'status': 'success',
-                'message': '仲裁员分配成功',
-                'data': arbitration
-            })
-        else:
-            return JsonResponse({
-                'status': 'error',
-                'message': '分配仲裁员失败'
-            }, status=500)
-            
     except ValueError:
         return JsonResponse({
             'status': 'error',
-            'message': '无效的仲裁ID'
-        }, status=400)
-    except json.JSONDecodeError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的JSON数据'
+            'message': '无效的仲裁ID或数据'
         }, status=400)
     except Exception as e:
         return JsonResponse({
             'status': 'error',
-            'message': f'分配仲裁员失败: {str(e)}'
+            'message': f'解决仲裁失败: {str(e)}'
         }, status=500)
 
 
-@csrf_exempt
-@require_http_methods(["PUT"])
-def finalize_arbitration(request, arbitration_id):
-    """完成仲裁（设置结果）"""
+def list_arbitrations_view(request):
+    """
+    获取仲裁列表
+    GET /api/arbitrations/
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
     try:
-        arbitration_id = int(arbitration_id)
-        data = json.loads(request.body)
-        
-        # 验证必需字段
-        required_fields = ['arbitration_result', 'arbitration_details']
-        for field in required_fields:
-            if field not in data:
-                return JsonResponse({
-                    'status': 'error',
-                    'message': f'缺少必需字段: {field}'
-                }, status=400)
-        
-        # 验证仲裁结果
-        valid_results = ['complainant_wins', 'respondent_wins', 'compromise']
-        if data['arbitration_result'] not in valid_results:
-            return JsonResponse({
-                'status': 'error',
-                'message': f'无效的仲裁结果，必须是: {", ".join(valid_results)}'
-            }, status=400)
-        
-        # 检查仲裁是否存在
-        arbitration = db.get_arbitration_by_id(arbitration_id)
-        if not arbitration:
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁不存在'
-            }, status=404)
-        
-        # 检查仲裁状态
-        if arbitration['status'] != 'processing':
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁状态不允许设置结果'
-            }, status=400)
-        
-        # 完成仲裁
-        success = db.finalize_arbitration(
-            arbitration_id, 
-            data['arbitration_result'], 
-            data['arbitration_details']
-        )
-        
-        if success:
-            # 获取更新后的仲裁信息
-            arbitration = db.get_arbitration_by_id(arbitration_id)
-            return JsonResponse({
-                'status': 'success',
-                'message': '仲裁结果设置成功',
-                'data': arbitration
-            })
-        else:
-            return JsonResponse({
-                'status': 'error',
-                'message': '设置仲裁结果失败'
-            }, status=500)
-            
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的仲裁ID'
-        }, status=400)
-    except json.JSONDecodeError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的JSON数据'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'完成仲裁失败: {str(e)}'
-        }, status=500)
-
-
-@csrf_exempt
-@require_http_methods(["PUT"])
-def update_arbitration_status(request, arbitration_id):
-    """更新仲裁状态"""
-    try:
-        arbitration_id = int(arbitration_id)
-        data = json.loads(request.body)
-        
-        # 验证必需字段
-        if 'status' not in data:
-            return JsonResponse({
-                'status': 'error',
-                'message': '缺少状态字段'
-            }, status=400)
-        
-        # 更新状态
-        success = db.update_arbitration_status(arbitration_id, data['status'])
-        
-        if success:
-            # 获取更新后的仲裁信息
-            arbitration = db.get_arbitration_by_id(arbitration_id)
-            return JsonResponse({
-                'status': 'success',
-                'message': '仲裁状态更新成功',
-                'data': arbitration
-            })
-        else:
-            return JsonResponse({
-                'status': 'error',
-                'message': '更新仲裁状态失败'
-            }, status=500)
-            
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的仲裁ID'
-        }, status=400)
-    except json.JSONDecodeError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的JSON数据'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'更新仲裁状态失败: {str(e)}'
-        }, status=500)
-
-
-@csrf_exempt
-@require_http_methods(["DELETE"])
-def cancel_arbitration(request, arbitration_id):
-    """取消仲裁申请"""
-    try:
-        arbitration_id = int(arbitration_id)
-        
-        # 检查仲裁是否存在
-        arbitration = db.get_arbitration_by_id(arbitration_id)
-        if not arbitration:
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁不存在'
-            }, status=404)
-        
-        # 检查是否可以取消
-        if arbitration['status'] not in ['pending', 'processing']:
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁状态不允许取消'
-            }, status=400)
-        
-        # 取消仲裁
-        success = db.cancel_arbitration(arbitration_id)
-        
-        if success:
-            return JsonResponse({
-                'status': 'success',
-                'message': '仲裁申请已取消'
-            })
-        else:
-            return JsonResponse({
-                'status': 'error',
-                'message': '取消仲裁申请失败'
-            }, status=500)
-            
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的仲裁ID'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'取消仲裁申请失败: {str(e)}'
-        }, status=500)
-
-
-@csrf_exempt
-@require_http_methods(["DELETE"])
-def delete_arbitration(request, arbitration_id):
-    """删除仲裁记录（管理员操作）"""
-    try:
-        arbitration_id = int(arbitration_id)
-        
-        # 检查仲裁是否存在
-        if not db.get_arbitration_by_id(arbitration_id):
-            return JsonResponse({
-                'status': 'error',
-                'message': '仲裁不存在'
-            }, status=404)
-        
-        # 删除仲裁
-        success = db.delete_arbitration(arbitration_id)
-        
-        if success:
-            return JsonResponse({
-                'status': 'success',
-                'message': '仲裁记录删除成功'
-            })
-        else:
-            return JsonResponse({
-                'status': 'error',
-                'message': '删除仲裁记录失败'
-            }, status=500)
-            
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的仲裁ID'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'删除仲裁记录失败: {str(e)}'
-        }, status=500)
-
-
-@require_http_methods(["GET"])
-def get_arbitrations_by_order(request, order_id):
-    """根据订单获取仲裁申请"""
-    try:
-        order_id = int(order_id)
-        arbitrations = db.get_arbitrations_by_order(order_id)
-        
-        return JsonResponse({
-            'status': 'success',
-            'data': arbitrations,
-            'count': len(arbitrations)
-        })
-        
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的订单ID'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'获取订单仲裁失败: {str(e)}'
-        }, status=500)
-
-
-@require_http_methods(["GET"])
-def get_user_arbitrations(request, uid):
-    """获取用户相关的仲裁"""
-    try:
-        uid = int(uid)
-        role = request.GET.get('role', 'all')  # 'complainant', 'respondent', 'arbitrator', 'all'
+        # 获取查询参数
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
-        
-        arbitrations = db.get_user_arbitrations(uid, role=role, limit=limit, offset=offset)
-        
+        status = request.GET.get('status')
+        admin_uid = request.GET.get('admin_uid')
+        user_uid = request.GET.get('user_uid')
+        role = request.GET.get('role', 'all')
+
+        arbitrations = []
+
+        if admin_uid:
+            # 获取管理员负责的仲裁
+            arbitrations = arbitration_db.get_arbitrations_by_admin(
+                admin_uid=int(admin_uid),
+                status=status,
+                limit=limit,
+                offset=offset
+            )
+        elif user_uid:
+            # 获取用户相关的仲裁
+            arbitrations = arbitration_db.get_arbitrations_by_user(
+                user_uid=int(user_uid),
+                role=role,
+                limit=limit,
+                offset=offset
+            )
+        else:
+            # 获取待处理的仲裁
+            if status == 'pending':
+                arbitrations = arbitration_db.get_pending_arbitrations(limit=limit)
+            else:
+                arbitrations = []
+
         return JsonResponse({
             'status': 'success',
             'data': arbitrations,
-            'count': len(arbitrations)
+            'total': len(arbitrations)
         })
-        
-    except ValueError:
+
+    except ValueError as e:
         return JsonResponse({
             'status': 'error',
-            'message': '无效的用户ID'
+            'message': f'无效的参数: {str(e)}'
         }, status=400)
     except Exception as e:
         return JsonResponse({
             'status': 'error',
-            'message': f'获取用户仲裁失败: {str(e)}'
+            'message': f'获取仲裁列表失败: {str(e)}'
         }, status=500)
 
 
-@require_http_methods(["GET"])
-def get_arbitration_statistics(request):
-    """获取仲裁统计信息"""
+@csrf_exempt
+def assign_arbitration_view(request, aid):
+    """
+    分配仲裁给管理员
+    POST /api/arbitrations/<aid>/assign/
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
+
     try:
-        start_date = request.GET.get('start_date')
-        end_date = request.GET.get('end_date')
-        
-        statistics = db.get_arbitration_statistics(start_date=start_date, end_date=end_date)
-        
-        if statistics is not None:
+        data = json.loads(request.body.decode('utf-8'))
+        admin_uid = data.get('admin_uid')
+
+        if not admin_uid:
+            return JsonResponse({
+                'status': 'error',
+                'message': '缺少管理员ID'
+            }, status=400)
+
+        success = arbitration_db.assign_arbitration_to_admin(
+            aid=int(aid),
+            admin_uid=int(admin_uid)
+        )
+
+        if success:
             return JsonResponse({
                 'status': 'success',
-                'data': statistics
+                'message': '仲裁分配成功',
+                'data': {
+                    'aid': aid,
+                    'admin_uid': admin_uid
+                }
             })
         else:
             return JsonResponse({
                 'status': 'error',
-                'message': '获取统计信息失败'
+                'message': '分配仲裁失败'
             }, status=500)
-            
-    except Exception as e:
+
+    except json.JSONDecodeError:
         return JsonResponse({
             'status': 'error',
-            'message': f'获取仲裁统计失败: {str(e)}'
-        }, status=500)
-
-
-@require_http_methods(["GET"])
-def get_arbitrator_workload(request):
-    """获取仲裁员工作负载"""
-    try:
-        arbitrator_uid = request.GET.get('arbitrator_uid')
-        if arbitrator_uid:
-            arbitrator_uid = int(arbitrator_uid)
-        
-        limit = int(request.GET.get('limit', 20))
-        offset = int(request.GET.get('offset', 0))
-        
-        workload = db.get_arbitrator_workload(
-            arbitrator_uid=arbitrator_uid, 
-            limit=limit, 
-            offset=offset
-        )
-        
-        return JsonResponse({
-            'status': 'success',
-            'data': workload,
-            'count': len(workload)
-        })
-        
+            'message': '无效的JSON数据'
+        }, status=400)
     except ValueError:
         return JsonResponse({
             'status': 'error',
-            'message': '无效的仲裁员ID'
+            'message': '无效的仲裁ID或管理员ID'
         }, status=400)
     except Exception as e:
         return JsonResponse({
             'status': 'error',
-            'message': f'获取仲裁员工作负载失败: {str(e)}'
-        }, status=500)
-
-
-@require_http_methods(["GET"])
-def get_recent_arbitrations(request):
-    """获取最近的仲裁申请"""
-    try:
-        days = int(request.GET.get('days', 7))
-        limit = int(request.GET.get('limit', 10))
-        
-        arbitrations = db.get_recent_arbitrations(days=days, limit=limit)
-        
-        return JsonResponse({
-            'status': 'success',
-            'data': arbitrations,
-            'count': len(arbitrations)
-        })
-        
-    except ValueError:
-        return JsonResponse({
-            'status': 'error',
-            'message': '无效的参数'
-        }, status=400)
-    except Exception as e:
-        return JsonResponse({
-            'status': 'error',
-            'message': f'获取最近仲裁失败: {str(e)}'
+            'message': f'分配仲裁失败: {str(e)}'
         }, status=500)

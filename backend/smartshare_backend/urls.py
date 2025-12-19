@@ -14,6 +14,7 @@ urlpatterns = [
     path("api/upload/", include("upload.urls")),
     path("api/messages/", include("messages.urls")),
     path("api/reviews/", include("reviews.urls")),
+    path("api/arbitrations/", include("arbitrations.urls")),
     path("api/test/", include("api.urls")),
     # 收藏功能通过items app的URL处理
     # path("api/favorites/", include("items.urls")),

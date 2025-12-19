@@ -558,3 +558,64 @@ export const uploadApi = {
     })
   }
 }
+
+// 仲裁相关 API
+export const arbitrationApi = {
+  // 创建仲裁申请
+  createArbitration(data) {
+    return request({
+      url: '/arbitrations/create/',
+      method: 'post',
+      data
+    })
+  },
+
+  // 获取仲裁详情
+  getArbitrationById(aid) {
+    return request({
+      url: `/arbitrations/${aid}/`,
+      method: 'get'
+    })
+  },
+
+  // 获取仲裁列表
+  getArbitrations(params = {}) {
+    return request({
+      url: '/arbitrations/',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取用户相关的仲裁
+  getUserArbitrations(userUid, params = {}) {
+    return request({
+      url: '/arbitrations/',
+      method: 'get',
+      params: {
+        user_uid: userUid,
+        ...params
+      }
+    })
+  },
+
+  // 解决仲裁（管理员功能）
+  resolveArbitration(aid, data) {
+    return request({
+      url: `/arbitrations/${aid}/resolve/`,
+      method: 'post',
+      data
+    })
+  },
+
+  // 分配仲裁给管理员（管理员功能）
+  assignArbitration(aid, adminUid) {
+    return request({
+      url: `/arbitrations/${aid}/assign/`,
+      method: 'post',
+      data: {
+        admin_uid: adminUid
+      }
+    })
+  }
+}

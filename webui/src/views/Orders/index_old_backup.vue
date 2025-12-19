@@ -199,7 +199,7 @@ const getStatusText = (status) => {
     in_progress: '进行中',
     completed: '已完成',
     cancelled: '已取消',
-    dispute: '争议中'
+    dispute: '进入仲裁'
   }
   return statusMap[status] || status
 }

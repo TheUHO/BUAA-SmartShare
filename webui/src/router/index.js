@@ -155,6 +155,17 @@ const routes = [
           requiresAuth: true,
           requiresAdmin: true
         }
+      },
+      {
+        path: '/admin/arbitrations',
+        name: 'AdminArbitrations',
+        component: () => import('@/views/Admin/ArbitrationManagement.vue'),
+        meta: {
+          title: '处理仲裁',
+          hidden: true,
+          requiresAuth: true,
+          requiresAdmin: true
+        }
       }
     ]
   },

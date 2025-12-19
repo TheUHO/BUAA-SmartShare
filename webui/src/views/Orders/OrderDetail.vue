@@ -189,6 +189,16 @@
             完成归还
           </el-button>
 
+          <!-- 已完成订单可以申请仲裁 -->
+          <el-button
+            v-if="canApplyArbitration()"
+            type="danger"
+            :loading="processing"
+            @click="handleApplyArbitration"
+          >
+            申请仲裁
+          </el-button>
+
           <!-- 通用操作 -->
           <el-button @click="goBack">返回列表</el-button>
         </div>
@@ -196,6 +206,95 @@
 
       <el-empty v-else-if="!loading" description="订单不存在或已被删除" />
     </div>
+
+    <!-- 仲裁申请对话框 -->
+    <el-dialog
+      v-model="arbitrationDialogVisible"
+      title="申请仲裁"
+      width="600px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        :model="arbitrationForm"
+        label-width="100px"
+        @submit.prevent="submitArbitration"
+      >
+        <el-form-item label="争议原因" required>
+          <el-input
+            v-model="arbitrationForm.dispute_reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请详细描述争议原因..."
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+
+        <el-form-item label="证据材料">
+          <div class="evidence-section">
+            <el-upload
+              class="evidence-uploader"
+              :auto-upload="false"
+              :show-file-list="false"
+              accept="image/*"
+              :disabled="uploadingEvidence"
+              :on-change="handleFileChange"
+            >
+              <el-button
+                type="primary"
+                :loading="uploadingEvidence"
+                :disabled="uploadingEvidence"
+              >
+                <el-icon v-if="!uploadingEvidence"><Plus /></el-icon>
+                {{ uploadingEvidence ? '上传中...' : '上传证据图片' }}
+              </el-button>
+            </el-upload>
+
+            <div class="upload-tips">
+              <p>支持 JPG、PNG、GIF、WebP 格式，文件大小不超过 5MB</p>
+            </div>
+
+            <div v-if="arbitrationForm.evidence_urls.length > 0" class="evidence-list">
+              <h4>已上传的证据：</h4>
+              <div
+                v-for="(url, index) in arbitrationForm.evidence_urls"
+                :key="index"
+                class="evidence-item"
+              >
+                <div class="evidence-preview">
+                  <img :src="url" alt="证据图片" class="evidence-image" />
+                  <div class="evidence-info">
+                    <el-link :href="url" target="_blank" type="primary" class="evidence-link">
+                      查看原图
+                    </el-link>
+                  </div>
+                </div>
+                <el-button
+                  type="danger"
+                  size="small"
+                  @click="removeEvidence(index)"
+                >
+                  删除
+                </el-button>
+              </div>
+            </div>
+          </div>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="arbitrationDialogVisible = false">取消</el-button>
+          <el-button
+            type="danger"
+            :loading="processing"
+            @click="submitArbitration"
+          >
+            提交仲裁
+          </el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -203,8 +302,8 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft } from '@element-plus/icons-vue'
-import { orderApi } from '@/api'
+import { ArrowLeft, Plus } from '@element-plus/icons-vue'
+import { orderApi, arbitrationApi, uploadApi } from '@/api'
 import { useUserStore } from '@/store/user'
 
 const route = useRoute()
@@ -215,6 +314,14 @@ const userStore = useUserStore()
 const loading = ref(true)
 const processing = ref(false)
 const order = ref(null)
+
+// 仲裁相关数据
+const arbitrationDialogVisible = ref(false)
+const arbitrationForm = ref({
+  dispute_reason: '',
+  evidence_urls: []
+})
+const uploadingEvidence = ref(false)
 
 // 获取订单ID
 const oid = route.params.oid
@@ -253,11 +360,12 @@ const getRentalDays = (startTime, endTime) => {
 
 const getStatusType = (status) => {
   const statusMap = {
-    pending: 'warning',
-    confirmed: 'primary',
-    in_progress: 'success',
-    completed: 'info',
-    cancelled: 'danger'
+    pending: 'warning',      // 橙色 - 待确认
+    confirmed: 'primary',   // 蓝色 - 已确认
+    in_progress: 'success',  // 绿色 - 进行中
+    completed: 'info',      // 灰色 - 已完成
+    cancelled: 'info',      // 灰色 - 已取消
+    dispute: 'danger'       // 红色 - 进入仲裁
   }
   return statusMap[status] || 'info'
 }
@@ -288,9 +396,42 @@ const getStatusText = (status) => {
     confirmed: '已确认',
     in_progress: '进行中',
     completed: '已完成',
-    cancelled: '已取消'
+    cancelled: '已取消',
+    dispute: '进入仲裁'
   }
   return statusMap[status] || status
+}
+
+// 检查用户是否可以申请仲裁
+const canApplyArbitration = () => {
+  if (!order.value || !userStore.userInfo) return false
+
+  // 只能对已完成订单申请仲裁，或者已处于dispute状态但没有仲裁记录
+  if (order.value.status !== 'completed' && order.value.status !== 'dispute') return false
+
+  // 必须是订单的参与者（租客或物主）
+  const uid = userStore.userInfo.uid
+  const isParticipant = order.value.renter_uid === uid || order.value.owner_uid === uid
+
+  if (!isParticipant) return false
+
+  // 如果订单状态是dispute，说明已有仲裁记录，不能再次申请
+  if (order.value.status === 'dispute') return false
+
+  return true
+}
+
+// 获取对方用户ID
+const getOtherPartyUid = () => {
+  if (!order.value || !userStore.userInfo) return null
+
+  const uid = userStore.userInfo.uid
+  if (order.value.renter_uid === uid) {
+    return order.value.owner_uid
+  } else if (order.value.owner_uid === uid) {
+    return order.value.renter_uid
+  }
+  return null
 }
 
 // 加载订单详情
@@ -387,6 +528,108 @@ const handleCompleteReturn = async () => {
     if (error !== 'cancel') {
       console.error('完成归还失败:', error)
       ElMessage.error(error?.response?.data?.message || error?.message || '完成归还失败')
+    }
+  } finally {
+    processing.value = false
+  }
+}
+
+// 仲裁相关方法
+const handleApplyArbitration = () => {
+  arbitrationForm.value = {
+    dispute_reason: '',
+    evidence_urls: []
+  }
+  arbitrationDialogVisible.value = true
+}
+
+const handleFileChange = async (file) => {
+  // 获取原始文件对象
+  const rawFile = file.raw
+
+  // 验证文件类型
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
+  if (!allowedTypes.includes(rawFile.type)) {
+    ElMessage.error('只支持 JPG、PNG、GIF、WebP 格式的图片')
+    return false
+  }
+
+  // 验证文件大小（5MB）
+  const maxSize = 5 * 1024 * 1024
+  if (rawFile.size > maxSize) {
+    ElMessage.error('图片大小不能超过 5MB')
+    return false
+  }
+
+  try {
+    uploadingEvidence.value = true
+    const response = await uploadApi.uploadImage(rawFile)
+
+    if (response.status === 'success' && response.data.url) {
+      arbitrationForm.value.evidence_urls.push(response.data.url)
+      ElMessage.success('图片上传成功')
+      return true
+    } else {
+      ElMessage.error('图片上传失败')
+      return false
+    }
+  } catch (error) {
+    console.error('上传证据失败:', error)
+    ElMessage.error('上传失败，请重试')
+    return false
+  } finally {
+    uploadingEvidence.value = false
+  }
+}
+
+const removeEvidence = (index) => {
+  arbitrationForm.value.evidence_urls.splice(index, 1)
+}
+
+const submitArbitration = async () => {
+  if (!arbitrationForm.value.dispute_reason.trim()) {
+    ElMessage.error('请填写争议原因')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm('确定要提交仲裁申请吗？', '申请仲裁', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    processing.value = true
+
+    const respondentUid = getOtherPartyUid()
+    if (!respondentUid) {
+      ElMessage.error('无法确定被申请人信息')
+      return
+    }
+
+    const arbitrationData = {
+      oid: order.value.oid,
+      applicant_uid: userStore.userInfo.uid,
+      respondent_uid: respondentUid,
+      dispute_reason: arbitrationForm.value.dispute_reason.trim(),
+      evidence_urls: arbitrationForm.value.evidence_urls
+    }
+
+    const response = await arbitrationApi.createArbitration(arbitrationData)
+
+    if (response.status === 'success') {
+      ElMessage.success('仲裁申请已提交，等待管理员处理')
+      arbitrationDialogVisible.value = false
+
+      // 刷新订单数据（状态可能会变为dispute）
+      await loadOrderDetail()
+    } else {
+      ElMessage.error(response.message || '提交仲裁申请失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('提交仲裁申请失败:', error)
+      ElMessage.error(error?.response?.data?.message || error?.message || '提交仲裁申请失败')
     }
   } finally {
     processing.value = false
@@ -605,6 +848,75 @@ onMounted(() => {
 .timeline-time {
   font-size: 12px;
   color: #909399;
+}
+
+/* 仲裁对话框样式 */
+.evidence-section {
+  width: 100%;
+}
+
+.evidence-uploader {
+  margin-bottom: 12px;
+}
+
+.upload-tips {
+  margin-bottom: 16px;
+}
+
+.upload-tips p {
+  color: #909399;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.evidence-list {
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  padding: 12px;
+  background: #fafafa;
+}
+
+.evidence-list h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #606266;
+  font-weight: 600;
+}
+
+.evidence-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.evidence-item:last-child {
+  border-bottom: none;
+}
+
+.evidence-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.evidence-image {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dcdfe6;
+}
+
+.evidence-info {
+  flex: 1;
+}
+
+.evidence-link {
+  font-size: 14px;
 }
 
 @media (max-width: 768px) {

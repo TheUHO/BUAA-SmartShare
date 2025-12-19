@@ -1,483 +1,542 @@
 """
-Arbitrations 应用的数据库操作模块
+仲裁功能数据库操作模块
 """
 
-from smartshare_backend.db_manager import db_manager
+from typing import Optional, Dict, Any, List
+from datetime import datetime
+import logging
+import json
+from decimal import Decimal
+from smartshare_backend.db_manager import get_db_manager
+
+# 添加日志
+logger = logging.getLogger(__name__)
 
 
-def create_arbitration(order_id, complainant_uid, respondent_uid, complaint_reason, description=None):
-    """创建仲裁申请"""
+def create_arbitration(oid: int, applicant_uid: int, respondent_uid: int,
+                     dispute_reason: str, evidence_urls: List[str] = None) -> Optional[int]:
+    """
+    创建仲裁申请
+
+    Args:
+        oid: 订单ID
+        applicant_uid: 申请人用户ID
+        respondent_uid: 被申请人用户ID
+        dispute_reason: 争议原因
+        evidence_urls: 证据图片链接数组
+
+    Returns:
+        仲裁ID，失败返回None
+    """
     try:
-        sql = """
-        INSERT INTO arbitrations 
-        (order_id, complainant_uid, respondent_uid, complaint_reason, description, 
-         status, arbitrator_uid, arbitration_result, arbitration_details, 
-         created_time, updated_time)
-        VALUES (%s, %s, %s, %s, %s, 'pending', NULL, NULL, NULL, NOW(), NOW())
+        logger.info("=== 开始创建仲裁记录 ===")
+        logger.info(f"参数 - oid: {oid}, applicant_uid: {applicant_uid}, respondent_uid: {respondent_uid}")
+        logger.info(f"争议原因: {dispute_reason}")
+        logger.info(f"证据URLs: {evidence_urls}")
+
+        db = get_db_manager()
+        logger.info("数据库连接成功")
+
+        # 检查订单是否已完成
+        logger.info("检查订单状态...")
+        order_sql = "SELECT status FROM orders WHERE oid = %s"
+        order_result = db.execute_query(order_sql, (oid,), fetch_one=True)
+
+        if not order_result:
+            logger.error(f"订单 {oid} 不存在")
+            return None
+
+        logger.info(f"订单状态: {order_result['status']}")
+        if order_result['status'] != 'completed':
+            logger.error(f"订单 {oid} 状态为 {order_result['status']}，不是已完成状态，无法发起仲裁")
+            return None
+
+        # 检查该订单是否已有仲裁
+        logger.info("检查是否已有仲裁记录...")
+        existing_sql = "SELECT aid FROM arbitrations WHERE oid = %s"
+        existing_result = db.execute_query(existing_sql, (oid,), fetch_one=True)
+
+        if existing_result:
+            logger.error(f"订单 {oid} 已有仲裁记录: {existing_result['aid']}")
+            return None
+
+        # 自动分配一个管理员
+        logger.info("分配管理员...")
+        admin_sql = """
+        SELECT uid FROM users
+        WHERE role = 'admin'
+        ORDER BY RAND()
+        LIMIT 1
         """
-        
-        return db_manager.execute_query(
-            sql,
-            (order_id, complainant_uid, respondent_uid, complaint_reason, description),
-            return_id=True
-        )
+        admin_result = db.execute_query(admin_sql, fetch_one=True)
+        admin_uid = admin_result['uid'] if admin_result else None
+        logger.info(f"分配的管理员: {admin_uid}")
+
+        # 创建仲裁记录
+        logger.info("插入仲裁记录...")
+        sql = """
+        INSERT INTO arbitrations (oid, applicant_uid, respondent_uid, admin_uid, dispute_reason, evidence_urls)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """
+
+        evidence_json = json.dumps(evidence_urls, ensure_ascii=False) if evidence_urls else None
+        logger.info(f"证据JSON: {evidence_json}")
+
+        aid = db.execute_insert(sql, (oid, applicant_uid, respondent_uid, admin_uid, dispute_reason, evidence_json))
+        logger.info(f"插入结果 - aid: {aid}")
+
+        if aid and aid > 0:
+            # 将订单状态改为dispute
+            logger.info("更新订单状态为dispute...")
+            update_order_sql = "UPDATE orders SET status = 'dispute' WHERE oid = %s"
+            try:
+                update_result = db.execute_update(update_order_sql, (oid,))
+                logger.info(f"订单状态更新结果: {update_result}")
+                if update_result <= 0:
+                    logger.warning(f"订单状态更新失败，订单 {oid} 可能不存在")
+            except Exception as order_update_error:
+                logger.error(f"更新订单状态异常: {order_update_error}")
+                # 继续执行，不阻止仲裁创建
+
+            # 发送仲裁通知给被申请人
+            try:
+                from messages.db import send_arbitration_notification
+
+                # 获取申请人信息
+                try:
+                    user_sql = "SELECT username FROM users WHERE uid = %s"
+                    applicant_result = db.execute_query(user_sql, (applicant_uid,), fetch_one=True)
+                    applicant_name = applicant_result['username'] if applicant_result else f'用户{applicant_uid}'
+                except Exception as e:
+                    logger.warning(f"获取申请人信息失败: {e}")
+                    applicant_name = f'用户{applicant_uid}'
+
+                # 构建更详细的通知内容
+                content = f'用户【{applicant_name}】(ID: {applicant_uid})发起了仲裁申请'
+                content += f'\n\n订单号：{oid}'
+                content += f'\n争议原因：{dispute_reason}'
+                content += f'\n\n请您查看并准备相关证据材料。'
+
+                send_arbitration_notification(
+                    recipient_uid=respondent_uid,
+                    arbitration_id=aid,
+                    order_id=oid,
+                    type='arbitration_initiated',
+                    title='仲裁申请通知',
+                    content=content
+                )
+                logger.info(f"已向用户 {respondent_uid} 发送详细的仲裁申请通知")
+            except Exception as e:
+                logger.error(f"发送仲裁通知失败: {e}")
+
+            logger.info(f"仲裁创建成功，ID: {aid}，分配给管理员: {admin_uid}")
+            return aid
+        else:
+            logger.error(f"仲裁创建失败 - insert返回: {aid}")
+            return None
+
     except Exception as e:
-        print(f"创建仲裁申请失败: {e}")
+        logger.error(f"创建仲裁异常: {e}", exc_info=True)
         return None
 
 
-def get_arbitration_by_id(arbitration_id):
-    """根据ID获取仲裁信息"""
+def get_arbitration_by_id(aid: int) -> Optional[Dict[str, Any]]:
+    """
+    根据仲裁ID获取仲裁详情
+
+    Args:
+        aid: 仲裁ID
+
+    Returns:
+        仲裁详情字典，未找到返回None
+    """
     try:
+        db = get_db_manager()
+
         sql = """
-        SELECT 
-            a.arbitration_id,
-            a.order_id,
-            a.complainant_uid,
-            a.respondent_uid,
-            a.complaint_reason,
-            a.description,
-            a.status,
-            a.arbitrator_uid,
-            a.arbitration_result,
-            a.arbitration_details,
-            a.created_time,
-            a.updated_time,
-            -- 订单信息
-            o.renter_uid,
-            o.item_id,
-            o.rental_days,
-            o.total_amount,
-            o.order_status,
-            -- 申请人信息
-            u1.username as complainant_username,
-            u1.real_name as complainant_name,
-            u1.phone as complainant_phone,
-            -- 被申请人信息
-            u2.username as respondent_username,
-            u2.real_name as respondent_name,
-            u2.phone as respondent_phone,
-            -- 仲裁员信息
-            u3.username as arbitrator_username,
-            u3.real_name as arbitrator_name,
-            u3.phone as arbitrator_phone,
-            -- 物品信息
-            i.name as item_name,
-            i.description as item_description
+        SELECT a.*,
+               o.iid, o.start_time, o.end_time, o.total_rent, o.deposit,
+               u1.username as applicant_name,
+               u2.username as respondent_name,
+               u3.username as admin_name
         FROM arbitrations a
-        JOIN orders o ON a.order_id = o.order_id
-        JOIN users u1 ON a.complainant_uid = u1.uid
-        JOIN users u2 ON a.respondent_uid = u2.uid
-        LEFT JOIN users u3 ON a.arbitrator_uid = u3.uid
-        LEFT JOIN items i ON o.item_id = i.iid
-        WHERE a.arbitration_id = %s
+        LEFT JOIN orders o ON a.oid = o.oid
+        LEFT JOIN users u1 ON a.applicant_uid = u1.uid
+        LEFT JOIN users u2 ON a.respondent_uid = u2.uid
+        LEFT JOIN users u3 ON a.admin_uid = u3.uid
+        WHERE a.aid = %s
         """
-        
-        result = db_manager.execute_query(sql, (arbitration_id,), dict_result=True)
-        return result[0] if result else None
+
+        result = db.execute_query(sql, (aid,), fetch_one=True)
+        return result
+
     except Exception as e:
-        print(f"获取仲裁信息失败: {e}")
+        print(f"获取仲裁详情失败: {e}")
         return None
 
 
-def list_arbitrations(limit=20, offset=0, filters=None):
-    """获取仲裁列表"""
+def get_arbitrations_by_admin(admin_uid: int, status: str = None, limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
+    """
+    获取管理员负责的仲裁列表
+
+    Args:
+        admin_uid: 管理员用户ID
+        status: 筛选状态，None表示不筛选
+        limit: 限制数量
+        offset: 偏移量
+
+    Returns:
+        仲裁列表
+    """
     try:
-        # 构建WHERE子句
-        where_conditions = []
+        db = get_db_manager()
+
+        where_clause = ""  # 移除管理员筛选条件，管理员应该能看到所有仲裁
         params = []
-        
-        if filters:
-            if 'status' in filters:
-                where_conditions.append("a.status = %s")
-                params.append(filters['status'])
-            
-            if 'complainant_uid' in filters:
-                where_conditions.append("a.complainant_uid = %s")
-                params.append(filters['complainant_uid'])
-            
-            if 'respondent_uid' in filters:
-                where_conditions.append("a.respondent_uid = %s")
-                params.append(filters['respondent_uid'])
-            
-            if 'arbitrator_uid' in filters:
-                where_conditions.append("a.arbitrator_uid = %s")
-                params.append(filters['arbitrator_uid'])
-            
-            if 'order_id' in filters:
-                where_conditions.append("a.order_id = %s")
-                params.append(filters['order_id'])
-            
-            if 'start_date' in filters:
-                where_conditions.append("DATE(a.created_time) >= %s")
-                params.append(filters['start_date'])
-            
-            if 'end_date' in filters:
-                where_conditions.append("DATE(a.created_time) <= %s")
-                params.append(filters['end_date'])
-        
-        where_clause = " AND ".join(where_conditions) if where_conditions else "1=1"
-        
+
+        if status:
+            where_clause += f" WHERE a.status = %s"
+            params.append(status)
+
         sql = f"""
-        SELECT 
-            a.arbitration_id,
-            a.order_id,
-            a.complainant_uid,
-            a.respondent_uid,
-            a.complaint_reason,
-            a.status,
-            a.arbitrator_uid,
-            a.arbitration_result,
-            a.created_time,
-            a.updated_time,
-            -- 申请人信息
-            u1.username as complainant_username,
-            u1.real_name as complainant_name,
-            -- 被申请人信息
-            u2.username as respondent_username,
-            u2.real_name as respondent_name,
-            -- 仲裁员信息
-            u3.username as arbitrator_username,
-            u3.real_name as arbitrator_name,
-            -- 物品信息
-            i.name as item_name
+        SELECT a.*,
+               o.iid, o.start_time, o.end_time, o.total_rent, o.deposit,
+               u1.username as applicant_name,
+               u2.username as respondent_name
         FROM arbitrations a
-        JOIN orders o ON a.order_id = o.order_id
-        JOIN users u1 ON a.complainant_uid = u1.uid
-        JOIN users u2 ON a.respondent_uid = u2.uid
-        LEFT JOIN users u3 ON a.arbitrator_uid = u3.uid
-        LEFT JOIN items i ON o.item_id = i.iid
-        WHERE {where_clause}
-        ORDER BY a.created_time DESC
+        LEFT JOIN orders o ON a.oid = o.oid
+        LEFT JOIN users u1 ON a.applicant_uid = u1.uid
+        LEFT JOIN users u2 ON a.respondent_uid = u2.uid
+        {where_clause}
+        ORDER BY a.created_at DESC
         LIMIT %s OFFSET %s
         """
-        
+
         params.extend([limit, offset])
-        return db_manager.execute_query(sql, params, dict_result=True)
+        result = db.execute_query(sql, tuple(params))
+        print(f"DEBUG: 管理员仲裁查询SQL: {sql}")
+        print(f"DEBUG: 管理员仲裁查询参数: {tuple(params)}")
+        print(f"DEBUG: 查询结果数量: {len(result) if result else 0}")
+        return result or []
+
     except Exception as e:
         print(f"获取仲裁列表失败: {e}")
         return []
 
 
-def assign_arbitrator(arbitration_id, arbitrator_uid):
-    """分配仲裁员"""
+def get_arbitrations_by_user(user_uid: int, role: str = 'all', limit: int = 10, offset: int = 0) -> List[Dict[str, Any]]:
+    """
+    获取用户相关的仲裁列表
+
+    Args:
+        user_uid: 用户ID
+        role: 用户角色 ('applicant'申请人, 'respondent'被申请人, 'all'全部)
+        limit: 限制数量
+        offset: 偏移量
+
+    Returns:
+        仲裁列表
+    """
     try:
-        sql = """
-        UPDATE arbitrations 
-        SET arbitrator_uid = %s, status = 'processing', updated_time = NOW()
-        WHERE arbitration_id = %s AND status = 'pending'
-        """
-        
-        return db_manager.execute_query(sql, (arbitrator_uid, arbitration_id))
-    except Exception as e:
-        print(f"分配仲裁员失败: {e}")
-        return False
+        db = get_db_manager()
 
-
-def finalize_arbitration(arbitration_id, arbitration_result, arbitration_details):
-    """完成仲裁（设置结果）"""
-    try:
-        sql = """
-        UPDATE arbitrations 
-        SET arbitration_result = %s, arbitration_details = %s, 
-            status = 'resolved', updated_time = NOW()
-        WHERE arbitration_id = %s AND status = 'processing'
-        """
-        
-        return db_manager.execute_query(sql, (arbitration_result, arbitration_details, arbitration_id))
-    except Exception as e:
-        print(f"完成仲裁失败: {e}")
-        return False
-
-
-def update_arbitration_status(arbitration_id, status):
-    """更新仲裁状态"""
-    try:
-        valid_statuses = ['pending', 'processing', 'resolved', 'cancelled']
-        if status not in valid_statuses:
-            raise ValueError(f"无效的状态值: {status}")
-        
-        sql = """
-        UPDATE arbitrations 
-        SET status = %s, updated_time = NOW()
-        WHERE arbitration_id = %s
-        """
-        
-        return db_manager.execute_query(sql, (status, arbitration_id))
-    except Exception as e:
-        print(f"更新仲裁状态失败: {e}")
-        return False
-
-
-def cancel_arbitration(arbitration_id):
-    """取消仲裁申请"""
-    try:
-        sql = """
-        UPDATE arbitrations 
-        SET status = 'cancelled', updated_time = NOW()
-        WHERE arbitration_id = %s AND status IN ('pending', 'processing')
-        """
-        
-        return db_manager.execute_query(sql, (arbitration_id,))
-    except Exception as e:
-        print(f"取消仲裁申请失败: {e}")
-        return False
-
-
-def get_arbitrations_by_order(order_id):
-    """根据订单获取仲裁申请"""
-    try:
-        sql = """
-        SELECT 
-            a.*,
-            u1.username as complainant_username,
-            u1.real_name as complainant_name,
-            u2.username as respondent_username,
-            u2.real_name as respondent_name,
-            u3.username as arbitrator_username,
-            u3.real_name as arbitrator_name
-        FROM arbitrations a
-        JOIN users u1 ON a.complainant_uid = u1.uid
-        JOIN users u2 ON a.respondent_uid = u2.uid
-        LEFT JOIN users u3 ON a.arbitrator_uid = u3.uid
-        WHERE a.order_id = %s
-        ORDER BY a.created_time DESC
-        """
-        
-        return db_manager.execute_query(sql, (order_id,), dict_result=True)
-    except Exception as e:
-        print(f"根据订单获取仲裁申请失败: {e}")
-        return []
-
-
-def get_user_arbitrations(uid, role='all', limit=20, offset=0):
-    """获取用户相关的仲裁（作为申请人、被申请人或仲裁员）"""
-    try:
-        # 构建WHERE条件
-        where_conditions = []
-        if role == 'complainant':
-            where_conditions.append("a.complainant_uid = %s")
+        if role == 'applicant':
+            where_clause = "WHERE a.applicant_uid = %s"
+            params = [user_uid]
         elif role == 'respondent':
-            where_conditions.append("a.respondent_uid = %s")
-        elif role == 'arbitrator':
-            where_conditions.append("a.arbitrator_uid = %s")
+            where_clause = "WHERE a.respondent_uid = %s"
+            params = [user_uid]
         else:  # all
-            where_conditions.append("(a.complainant_uid = %s OR a.respondent_uid = %s OR a.arbitrator_uid = %s)")
-        
-        where_clause = " OR ".join(where_conditions)
-        
+            where_clause = "WHERE a.applicant_uid = %s OR a.respondent_uid = %s"
+            params = [user_uid, user_uid]
+
         sql = f"""
-        SELECT 
-            a.arbitration_id,
-            a.order_id,
-            a.complainant_uid,
-            a.respondent_uid,
-            a.complaint_reason,
-            a.status,
-            a.arbitrator_uid,
-            a.arbitration_result,
-            a.created_time,
-            a.updated_time,
-            -- 申请人信息
-            u1.username as complainant_username,
-            u1.real_name as complainant_name,
-            -- 被申请人信息
-            u2.username as respondent_username,
-            u2.real_name as respondent_name,
-            -- 仲裁员信息
-            u3.username as arbitrator_username,
-            u3.real_name as arbitrator_name,
-            -- 物品信息
-            i.name as item_name
+        SELECT a.*,
+               o.iid, o.start_time, o.end_time,
+               u1.username as applicant_name,
+               u2.username as respondent_name
         FROM arbitrations a
-        JOIN orders o ON a.order_id = o.order_id
-        JOIN users u1 ON a.complainant_uid = u1.uid
-        JOIN users u2 ON a.respondent_uid = u2.uid
-        LEFT JOIN users u3 ON a.arbitrator_uid = u3.uid
-        LEFT JOIN items i ON o.item_id = i.iid
-        WHERE {where_clause}
-        ORDER BY a.created_time DESC
+        LEFT JOIN orders o ON a.oid = o.oid
+        LEFT JOIN users u1 ON a.applicant_uid = u1.uid
+        LEFT JOIN users u2 ON a.respondent_uid = u2.uid
+        {where_clause}
+        ORDER BY a.created_at DESC
         LIMIT %s OFFSET %s
         """
-        
-        if role == 'all':
-            params = (uid, uid, uid, limit, offset)
-        else:
-            params = (uid, limit, offset)
-        
-        return db_manager.execute_query(sql, params, dict_result=True)
-    except Exception as e:
-        print(f"获取用户仲裁失败: {e}")
-        return []
 
-
-def check_can_create_arbitration(order_id, complainant_uid):
-    """检查是否可以创建仲裁申请"""
-    try:
-        # 1. 检查订单是否存在且申请人是否有权限
-        sql_order = """
-        SELECT order_id, renter_uid, owner_uid, order_status
-        FROM orders o
-        JOIN items i ON o.item_id = i.iid
-        WHERE o.order_id = %s AND (o.renter_uid = %s OR i.owner_uid = %s)
-        """
-        
-        order_result = db_manager.execute_query(sql_order, (order_id, complainant_uid, complainant_uid), dict_result=True)
-        if not order_result:
-            return False, "订单不存在或您无权申请仲裁"
-        
-        order = order_result[0]
-        
-        # 2. 检查订单状态（只有已完成、已取消、超时的订单才能申请仲裁）
-        if order['order_status'] not in ['completed', 'cancelled', 'timeout']:
-            return False, "订单状态不允许申请仲裁"
-        
-        # 3. 检查是否已有待处理的仲裁
-        sql_arbitration = """
-        SELECT arbitration_id FROM arbitrations
-        WHERE order_id = %s AND status IN ('pending', 'processing')
-        """
-        
-        existing_arbitration = db_manager.execute_query(sql_arbitration, (order_id,), dict_result=True)
-        if existing_arbitration:
-            return False, "该订单已有待处理的仲裁申请"
-        
-        return True, "可以创建仲裁申请"
-    except Exception as e:
-        print(f"检查仲裁创建权限失败: {e}")
-        return False, "检查权限失败"
-
-
-def get_arbitration_statistics(start_date=None, end_date=None):
-    """获取仲裁统计信息"""
-    try:
-        # 构建日期条件
-        date_condition = ""
-        params = []
-        
-        if start_date:
-            date_condition += " AND DATE(created_time) >= %s"
-            params.append(start_date)
-        
-        if end_date:
-            date_condition += " AND DATE(created_time) <= %s"
-            params.append(end_date)
-        
-        sql = f"""
-        SELECT 
-            COUNT(*) as total_arbitrations,
-            COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_count,
-            COUNT(CASE WHEN status = 'processing' THEN 1 END) as processing_count,
-            COUNT(CASE WHEN status = 'resolved' THEN 1 END) as resolved_count,
-            COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_count,
-            COUNT(CASE WHEN arbitration_result = 'complainant_wins' THEN 1 END) as complainant_wins,
-            COUNT(CASE WHEN arbitration_result = 'respondent_wins' THEN 1 END) as respondent_wins,
-            COUNT(CASE WHEN arbitration_result = 'compromise' THEN 1 END) as compromise_count,
-            AVG(DATEDIFF(updated_time, created_time)) as avg_resolution_days
-        FROM arbitrations
-        WHERE 1=1 {date_condition}
-        """
-        
-        result = db_manager.execute_query(sql, params, dict_result=True)
-        
-        if result:
-            stats = result[0]
-            # 计算解决率
-            total = stats['total_arbitrations'] or 0
-            resolved = stats['resolved_count'] or 0
-            stats['resolution_rate'] = round((resolved / total * 100), 2) if total > 0 else 0
-            
-            return stats
-        else:
-            return {
-                'total_arbitrations': 0,
-                'pending_count': 0,
-                'processing_count': 0,
-                'resolved_count': 0,
-                'cancelled_count': 0,
-                'complainant_wins': 0,
-                'respondent_wins': 0,
-                'compromise_count': 0,
-                'avg_resolution_days': 0,
-                'resolution_rate': 0
-            }
-    except Exception as e:
-        print(f"获取仲裁统计失败: {e}")
-        return None
-
-
-def get_arbitrator_workload(arbitrator_uid=None, limit=20, offset=0):
-    """获取仲裁员工作负载"""
-    try:
-        # 构建WHERE条件
-        where_condition = ""
-        params = []
-        
-        if arbitrator_uid:
-            where_condition = "WHERE a.arbitrator_uid = %s"
-            params.append(arbitrator_uid)
-        
-        sql = f"""
-        SELECT 
-            a.arbitrator_uid,
-            u.username as arbitrator_username,
-            u.real_name as arbitrator_name,
-            COUNT(*) as total_cases,
-            COUNT(CASE WHEN a.status = 'processing' THEN 1 END) as active_cases,
-            COUNT(CASE WHEN a.status = 'resolved' THEN 1 END) as resolved_cases,
-            AVG(DATEDIFF(
-                CASE WHEN a.status = 'resolved' THEN a.updated_time ELSE NOW() END,
-                a.created_time
-            )) as avg_resolution_days
-        FROM arbitrations a
-        JOIN users u ON a.arbitrator_uid = u.uid
-        {where_condition}
-        GROUP BY a.arbitrator_uid, u.username, u.real_name
-        ORDER BY total_cases DESC
-        LIMIT %s OFFSET %s
-        """
-        
         params.extend([limit, offset])
-        return db_manager.execute_query(sql, params, dict_result=True)
+        result = db.execute_query(sql, tuple(params))
+        return result or []
+
     except Exception as e:
-        print(f"获取仲裁员工作负载失败: {e}")
+        print(f"获取用户仲裁列表失败: {e}")
         return []
 
 
-def delete_arbitration(arbitration_id):
-    """删除仲裁记录（仅限管理员操作）"""
+def resolve_arbitration(aid: int, admin_uid: int, decision: str,
+                        penalty_amount: float = 0.0, penalized_user_uid: int = None) -> bool:
+    """
+    解决仲裁
+
+    Args:
+        aid: 仲裁ID
+        admin_uid: 处理的管理员ID
+        decision: 仲裁决定
+        penalty_amount: 罚款金额
+        penalized_user_uid: 被罚款的用户ID
+
+    Returns:
+        是否解决成功
+    """
     try:
-        sql = "DELETE FROM arbitrations WHERE arbitration_id = %s"
-        return db_manager.execute_query(sql, (arbitration_id,))
+        db = get_db_manager()
+
+        # 检查仲裁是否存在且状态为pending或processing
+        arbitration = get_arbitration_by_id(aid)
+        if not arbitration:
+            print(f"仲裁 {aid} 不存在")
+            return False
+
+        # 直接使用数据库中的状态值，不做复杂处理
+        current_status = arbitration['status']
+        print(f"仲裁 {aid} 当前状态: '{current_status}'")
+
+        if current_status not in ['pending', 'processing']:
+            print(f"仲裁 {aid} 状态为 '{current_status}'，无法解决")
+            return False
+
+        # 确保有管理员ID
+        if not admin_uid:
+            # 如果没有传入管理员ID，检查仲裁记录中是否已有管理员
+            if arbitration.get('admin_uid'):
+                admin_uid = arbitration['admin_uid']
+                logger.info(f"使用仲裁记录中的管理员ID: {admin_uid}")
+            else:
+                # 如果仲裁记录中也没有管理员，分配一个
+                admin_sql = """
+                SELECT uid FROM users
+                WHERE role = 'admin'
+                ORDER BY RAND()
+                LIMIT 1
+                """
+                admin_result = db.execute_query(admin_sql, fetch_one=True)
+                admin_uid = admin_result['uid'] if admin_result else 1  # 如果没有找到管理员，使用默认ID 1
+                logger.info(f"自动分配管理员ID: {admin_uid}")
+
+        # 开始事务
+        try:
+            # 更新仲裁状态
+            update_sql = """
+            UPDATE arbitrations
+            SET status = 'resolved',
+                admin_uid = %s,
+                decision = %s,
+                penalty_amount = %s,
+                resolved_at = NOW()
+            WHERE aid = %s
+            """
+            db.execute_update(update_sql, (admin_uid, decision, penalty_amount, aid))
+
+            # 如果有罚款，执行罚款操作
+            if penalty_amount > 0 and penalized_user_uid:
+                # 扣除被罚方智享币
+                user_sql = "UPDATE users SET coin = coin - %s WHERE uid = %s"
+                db.execute_update(user_sql, (penalty_amount, penalized_user_uid))
+
+                # 减少被罚方信用分
+                credit_sql = "UPDATE users SET credit_score = credit_score - %s WHERE uid = %s"
+                credit_deduction = int(penalty_amount / 10)  # 每10智享币扣1分信用分
+                db.execute_update(credit_sql, (credit_deduction, penalized_user_uid))
+
+                # 添加被罚方信用记录
+                # 先获取用户当前信用分
+                user_info = db.execute_query("SELECT credit_score FROM users WHERE uid = %s", (penalized_user_uid,), fetch_one=True)
+                before_score = user_info['credit_score'] if user_info else 100
+                after_score = before_score - credit_deduction
+
+                credit_record_sql = """
+                INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid, before_score, after_score, created_at)
+                VALUES (%s, 'penalty', %s, '仲裁罚款', %s, %s, %s, %s, NOW())
+                """
+                db.execute_update(credit_record_sql, (penalized_user_uid, -credit_deduction, arbitration['oid'], admin_uid, before_score, after_score))
+
+                # 给申请方100%补偿（全部罚款金额）
+                compensation_amount = penalty_amount  # 100%赔偿
+                applicant_uid = arbitration['applicant_uid']
+
+                # 给申请方增加智享币
+                applicant_reward_sql = "UPDATE users SET coin = coin + %s WHERE uid = %s"
+                db.execute_update(applicant_reward_sql, (compensation_amount, applicant_uid))
+
+                # 取消申请方信用分补偿，只保留金钱补偿
+
+                # 管理员不从中扣流水，处理仲裁作为管理职责
+
+                print(f"用户 {penalized_user_uid} 被罚款 {penalty_amount} 智享币，扣除 {credit_deduction} 信用分")
+                print(f"申请方 {applicant_uid} 获得补偿 {compensation_amount} 智享币")
+                print(f"管理员 {admin_uid} 处理仲裁完成（无报酬）")
+
+                # 更新订单的penalty_amount和final_total_amount
+                # 先获取订单信息和物主信息
+                order_sql = """
+                SELECT o.total_rent, o.renter_uid, i.owner_uid
+                FROM orders o
+                LEFT JOIN items i ON o.iid = i.iid
+                WHERE o.oid = %s
+                """
+                order_info = db.execute_query(order_sql, (arbitration['oid'],), fetch_one=True)
+
+                if order_info:
+                    # 确定被罚方角色
+                    # 将总租金转换为float类型进行计算
+                    total_rent = float(order_info['total_rent'])
+
+                    if penalized_user_uid == order_info['owner_uid']:
+                        # 被罚方是物主，从租金中扣除罚款
+                        final_total = total_rent - penalty_amount
+                        penalty_description = "物主罚款，从租金中扣除"
+                    else:
+                        # 被罚方是租赁方，在租金基础上加上罚款
+                        final_total = total_rent + penalty_amount
+                        penalty_description = "租赁方罚款，增加额外费用"
+
+                    # 更新订单表
+                    update_order_sql = """
+                    UPDATE orders
+                    SET penalty_amount = %s,
+                        final_total_amount = %s,
+                        updated_at = NOW()
+                    WHERE oid = %s
+                    """
+                    db.execute_update(update_order_sql, (penalty_amount, final_total, arbitration['oid']))
+
+                    print(f"订单 {arbitration['oid']} 更新：penalty_amount={penalty_amount}, final_total_amount={final_total} ({penalty_description})")
+
+            # 订单状态保持为dispute，不进行状态变更
+            logger.info(f"仲裁已解决，订单 {arbitration['oid']} 状态保持为dispute")
+
+            # 发送仲裁解决通知给双方用户
+            try:
+                from messages.db import send_arbitration_notification
+
+                # 构建更详细的通知内容
+                order_id = arbitration["oid"]
+                content = f'仲裁已处理完成，订单号：{order_id}'
+                content += f'\n\n仲裁决定：{decision}'
+
+                # 如果有罚款信息，添加到通知中
+                if penalty_amount > 0 and penalized_user_uid:
+                    try:
+                        penalized_sql = "SELECT username FROM users WHERE uid = %s"
+                        penalized_result = db.execute_query(penalized_sql, (penalized_user_uid,), fetch_one=True)
+                        penalized_name = penalized_result['username'] if penalized_result else f'用户{penalized_user_uid}'
+                        content += f'\n\n罚款信息：{penalized_name} 被罚款 {penalty_amount} 智享币'
+
+                        # 添加补偿信息
+                        compensation_amount = penalty_amount  # 100%赔偿
+                        applicant_sql = "SELECT username FROM users WHERE uid = %s"
+                        applicant_result = db.execute_query(applicant_sql, (arbitration['applicant_uid'],), fetch_one=True)
+                        applicant_uid = arbitration['applicant_uid']
+                        applicant_name = applicant_result['username'] if applicant_result else f'用户{applicant_uid}'
+                        content += f'\n补偿信息：{applicant_name} 获得全额补偿 {compensation_amount} 智享币'
+                    except Exception as e:
+                        logger.warning(f"获取罚款相关信息失败: {e}")
+
+                # 发送给申请人
+                send_arbitration_notification(
+                    recipient_uid=arbitration['applicant_uid'],
+                    arbitration_id=aid,
+                    order_id=arbitration['oid'],
+                    type='arbitration_resolved',
+                    title='仲裁结果通知',
+                    content=content
+                )
+
+                # 发送给被申请人
+                send_arbitration_notification(
+                    recipient_uid=arbitration['respondent_uid'],
+                    arbitration_id=aid,
+                    order_id=arbitration['oid'],
+                    type='arbitration_resolved',
+                    title='仲裁结果通知',
+                    content=content
+                )
+
+                logger.info(f"已向双方用户发送详细的仲裁解决通知")
+            except Exception as e:
+                logger.error(f"发送仲裁解决通知失败: {e}")
+
+            print(f"仲裁 {aid} 解决成功")
+            return True
+
+        except Exception as e:
+            print(f"解决仲裁时发生错误: {e}")
+            # 这里应该回滚事务，但简化的DB Manager可能不支持
+            return False
+
     except Exception as e:
-        print(f"删除仲裁记录失败: {e}")
+        print(f"解决仲裁失败: {e}")
         return False
 
 
-def get_recent_arbitrations(days=7, limit=10):
-    """获取最近的仲裁申请"""
+def get_pending_arbitrations(limit: int = 50) -> List[Dict[str, Any]]:
+    """
+    获取待处理的仲裁列表
+
+    Args:
+        limit: 限制数量
+
+    Returns:
+        待处理仲裁列表
+    """
     try:
+        db = get_db_manager()
+
         sql = """
-        SELECT 
-            a.arbitration_id,
-            a.order_id,
-            a.complaint_reason,
-            a.status,
-            a.created_time,
-            u1.username as complainant_username,
-            u2.username as respondent_username,
-            i.name as item_name
+        SELECT a.*,
+               o.iid, o.start_time, o.end_time,
+               u1.username as applicant_name,
+               u2.username as respondent_name
         FROM arbitrations a
-        JOIN orders o ON a.order_id = o.order_id
-        JOIN users u1 ON a.complainant_uid = u1.uid
-        JOIN users u2 ON a.respondent_uid = u2.uid
-        JOIN items i ON o.item_id = i.iid
-        WHERE a.created_time >= DATE_SUB(NOW(), INTERVAL %s DAY)
-        ORDER BY a.created_time DESC
+        LEFT JOIN orders o ON a.oid = o.oid
+        LEFT JOIN users u1 ON a.applicant_uid = u1.uid
+        LEFT JOIN users u2 ON a.respondent_uid = u2.uid
+        WHERE a.status = 'pending'
+        ORDER BY a.created_at ASC
         LIMIT %s
         """
-        
-        return db_manager.execute_query(sql, (days, limit), dict_result=True)
+
+        result = db.execute_query(sql, (limit,))
+        return result or []
+
     except Exception as e:
-        print(f"获取最近仲裁申请失败: {e}")
+        print(f"获取待处理仲裁失败: {e}")
         return []
+
+
+def assign_arbitration_to_admin(aid: int, admin_uid: int) -> bool:
+    """
+    将仲裁分配给管理员
+
+    Args:
+        aid: 仲裁ID
+        admin_uid: 管理员用户ID
+
+    Returns:
+        是否分配成功
+    """
+    try:
+        db = get_db_manager()
+
+        sql = """
+        UPDATE arbitrations
+        SET admin_uid = %s, status = 'processing'
+        WHERE aid = %s AND status = 'pending'
+        """
+
+        result = db.execute_update(sql, (admin_uid, aid))
+        return result > 0
+
+    except Exception as e:
+        print(f"分配仲裁失败: {e}")
+        return False

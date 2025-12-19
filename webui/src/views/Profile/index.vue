@@ -190,7 +190,7 @@
                 </el-descriptions-item>
                 <el-descriptions-item label="信用分">
                   <el-rate
-                    :model-value="userInfo.credit_score >= 100 ? 5 : Math.floor(userInfo.credit_score / 20)"
+                    :model-value="userInfo.credit_score >= 100 ? 5 : userInfo.credit_score / 20"
                     disabled
                     show-score
                     :score-template="(userInfo.credit_score || 100) + ' 分'"
@@ -501,7 +501,7 @@
                 <el-table-column prop="type" label="类型" width="120">
                   <template #default="{ row }">
                     <el-tag :type="row.type === 'reward' ? 'success' : (row.type === 'penalty' ? 'danger' : 'info')">
-                      {{ row.type }}
+                      {{ getCreditTypeText(row.type) }}
                     </el-tag>
                   </template>
                 </el-table-column>
@@ -1871,6 +1871,17 @@ const logout = async () => {
   }
 }
 
+// 信用记录类型中文转换
+const getCreditTypeText = (type) => {
+  const typeMap = {
+    'penalty': '扣除',
+    'reward': '增加',
+    'adjustment': '调整',
+    'initial': '初始'
+  }
+  return typeMap[type] || type
+}
+
 // 时间格式化方法
 const formatTime = (timeStr) => {
   if (!timeStr) return ''
@@ -1889,7 +1900,13 @@ const formatTime = (timeStr) => {
 // 判断是否为系统通知
 const isSystemNotification = (message) => {
   return message.message_type === 'notification' ||
-         (message.content && message.content.includes('"type": "system_notification"'))
+         message.message_type === 'arbitration' ||
+         message.message_type === 'order' ||
+         (message.content && (
+           message.content.includes('"type": "system_notification"') ||
+           message.content.includes('"type": "arbitration_notification"') ||
+           message.content.includes('"type": "order_notification"')
+         ))
 }
 
 
@@ -1903,6 +1920,26 @@ const getNotificationData = (content) => {
         content: parsed.content || '',
         type: parsed.notification_type || 'system',
         priority: parsed.priority || 'normal'
+      }
+    } else if (parsed.type === 'arbitration_notification') {
+      return {
+        title: parsed.title || '仲裁通知',
+        content: parsed.content || '',
+        type: parsed.notification_type || 'arbitration',
+        arbitration_id: parsed.arbitration_id,
+        order_id: parsed.order_id,
+        priority: 'normal'
+      }
+    } else if (parsed.type === 'order_notification') {
+      return {
+        title: parsed.title || '订单通知',
+        content: parsed.content || '',
+        type: parsed.notification_type || 'order',
+        order_id: parsed.order_id,
+        item_title: parsed.item_title,
+        renter_name: parsed.renter_name,
+        total_amount: parsed.total_amount,
+        priority: 'normal'
       }
     }
   } catch (e) {
@@ -1922,19 +1959,75 @@ const formatMessageContent = (message) => {
         'system': '#409EFF',
         'activity': '#67C23A',
         'maintenance': '#E6A23C',
-        'security': '#F56C6C'
+        'security': '#F56C6C',
+        'arbitration': '#E6A23C',
+        'arbitration_initiated': '#F39C12',
+        'arbitration_resolved': '#67C23A'
       }
-      const color = typeColors[notifData.type] || '#409EFF'
+      const color = typeColors[notifData.type] || typeColors['arbitration']
 
-      return `<div class="system-notification-card" style="border-left: 4px solid ${color}; padding: 12px; margin: 8px 0; background: #f9f9f9; border-radius: 4px;">
-        <div style="font-weight: bold; color: #303133; margin-bottom: 8px;">
-          <span style="background: ${color}; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 8px;">
-            ${notifData.type === 'system' ? '系统' : notifData.type === 'activity' ? '活动' : notifData.type === 'maintenance' ? '维护' : '安全'}
-          </span>
-          ${notifData.title}
-        </div>
-        <div style="color: #606266; line-height: 1.5; white-space: pre-wrap;">${notifData.content}</div>
-      </div>`
+      // 仲裁通知的特殊处理
+      if (notifData.type === 'arbitration' || notifData.type === 'arbitration_initiated' || notifData.type === 'arbitration_resolved') {
+        const badgeText = notifData.type === 'arbitration_initiated' ? '仲裁申请' : '仲裁结果'
+        const badgeColor = notifData.type === 'arbitration_initiated' ? '#F39C12' : '#67C23A'
+        const icon = notifData.type === 'arbitration_initiated' ? '⚠️' : '✅'
+
+        return `<div class="arbitration-notification-card" style="border-left: 4px solid ${color}; padding: 16px; margin: 12px 0; background: #fef9e7; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-size: 20px;">${icon}</span>
+              <span style="background: ${badgeColor}; color: white; padding: 4px 12px; border-radius: 16px; font-size: 13px; font-weight: 600;">
+                ${badgeText}
+              </span>
+              <span style="font-weight: 600; color: #303133; font-size: 16px;">${notifData.title}</span>
+            </div>
+            <span style="font-size: 12px; color: #909399;">${formatTime(message.created_at)}</span>
+          </div>
+          <div style="color: #606266; line-height: 1.6; margin-bottom: 12px;">${(notifData.content || '').replace(/\n/g, '<br>')}</div>
+          <div style="display: flex; gap: 12px; align-items: center;">
+            ${notifData.order_id ? `<span style="font-size: 13px; color: #909399;">订单号: #${notifData.order_id}</span>` : ''}
+            ${notifData.arbitration_id ? `<span style="font-size: 13px; color: #909399;">仲裁号: #${notifData.arbitration_id}</span>` : ''}
+          </div>
+        </div>`
+      }
+
+      // 订单通知的特殊处理
+      if (notifData.type === 'order' || notifData.type === 'order_request') {
+        const badgeColor = '#409EFF'
+        const icon = '📋'
+
+        return `<div class="order-notification-card" style="border-left: 4px solid ${color}; padding: 16px; margin: 12px 0; background: #ecf5ff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-size: 20px;">${icon}</span>
+              <span style="background: ${badgeColor}; color: white; padding: 4px 12px; border-radius: 16px; font-size: 13px; font-weight: 600;">
+                订单申请
+              </span>
+              <span style="font-weight: 600; color: #303133; font-size: 16px;">${notifData.title}</span>
+            </div>
+            <span style="font-size: 12px; color: #909399;">${formatTime(message.created_at)}</span>
+          </div>
+          <div style="color: #606266; line-height: 1.6; margin-bottom: 12px;">${(notifData.content || '').replace(/\n/g, '<br>')}</div>
+          <div style="display: flex; gap: 12px; align-items: center; justify-content: space-between;">
+            <div style="display: flex; gap: 12px; align-items: center;">
+              ${notifData.order_id ? `<span style="font-size: 13px; color: #909399;">订单号: #${notifData.order_id}</span>` : ''}
+              ${notifData.total_amount ? `<span style="font-size: 13px; color: #909399;">金额: ${notifData.total_amount} 智享币</span>` : ''}
+            </div>
+            ${notifData.order_id ? `<a href="/orders/${notifData.order_id}" style="background: #409EFF; color: white; padding: 6px 12px; border-radius: 16px; font-size: 12px; text-decoration: none; font-weight: 600;">查看订单</a>` : ''}
+          </div>
+        </div>`
+      } else {
+        // 普通系统通知
+        return `<div class="system-notification-card" style="border-left: 4px solid ${color}; padding: 12px; margin: 8px 0; background: #f9f9f9; border-radius: 4px;">
+          <div style="font-weight: bold; color: #303133; margin-bottom: 8px;">
+            <span style="background: ${color}; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 8px;">
+              ${notifData.type === 'system' ? '系统' : notifData.type === 'activity' ? '活动' : notifData.type === 'maintenance' ? '维护' : '安全'}
+            </span>
+            ${notifData.title}
+          </div>
+          <div style="color: #606266; line-height: 1.5; white-space: pre-wrap;">${notifData.content || ''}</div>
+        </div>`
+      }
     }
   }
 

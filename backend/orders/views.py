@@ -169,7 +169,23 @@ def create_order(request):
             log_transaction(renter_uid, 'expense', 'rent_payment', data['total_rent'], order_id, f'租金支付 - 订单 {order_id}', role='renter')
             log_transaction(renter_uid, 'expense', 'deposit_freeze', data['deposit'], order_id, f'押金冻结 - 订单 {order_id}', role='renter')
             log_transaction(owner_uid, 'income', 'rent_income', data['total_rent'], order_id, f'租金收入 - 订单 {order_id}', role='owner')
-            order = db.get_order_by_id(order_id)
+
+            # 发送订单申请通知给物主
+            try:
+                from messages.db import send_order_notification
+                order = db.get_order_by_id(order_id)
+                if order:
+                    send_order_notification(
+                        recipient_uid=owner_uid,
+                        order_id=order_id,
+                        item_title=order.get('item_title', '物品'),
+                        renter_name=renter_user.get('username', '用户'),
+                        total_amount=total_deduct
+                    )
+                    print(f"已向物主 {owner_uid} 发送订单申请通知")
+            except Exception as e:
+                print(f"发送订单申请通知失败: {e}")
+
             renter_coin_after = renter_balance - total_deduct
             owner_coin_after = owner_balance + data['total_rent']
             return JsonResponse({

@@ -151,11 +151,19 @@
               </div>
             </el-tooltip>
 
-            <el-tooltip v-if="userStore.role === 'admin'" content="发布通知" placement="left">
-              <div class="floating-item" @click="$router.push('/admin/notifications')" :class="{ active: $route.path === '/admin/notifications' }">
-                <el-icon><Bell /></el-icon>
-              </div>
-            </el-tooltip>
+            <template v-if="userStore.role === 'admin'">
+              <el-tooltip content="发布通知" placement="left">
+                <div class="floating-item" @click="$router.push('/admin/notifications')" :class="{ active: $route.path === '/admin/notifications' }">
+                  <el-icon><Bell /></el-icon>
+                </div>
+              </el-tooltip>
+
+              <el-tooltip content="处理仲裁" placement="left">
+                <div class="floating-item" @click="$router.push('/admin/arbitrations')" :class="{ active: $route.path === '/admin/arbitrations' }">
+                  <el-icon><Opportunity /></el-icon>
+                </div>
+              </el-tooltip>
+            </template>
 
             <el-tooltip content="个人中心" placement="left">
               <div class="floating-item" @click="$router.push('/profile')" :class="{ active: $route.path === '/profile' }">
@@ -186,12 +194,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, ChatLineRound, Plus, User, Document, Goods, House,
-  ArrowDown, SwitchButton, Expand, Fold, ShoppingCart, TrendCharts, Bell, ArrowUp
+  ArrowDown, SwitchButton, ShoppingCart, TrendCharts, Bell, ArrowUp, Opportunity
 } from '@element-plus/icons-vue'
 
 import { useUserStore } from '@/store/user'

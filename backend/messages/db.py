@@ -327,3 +327,124 @@ def get_system_notifications(user_uid, limit=20, offset=0):
     except Exception as e:
         logger.error(f"获取系统通知失败: {e}")
         return []
+
+
+def send_arbitration_notification(recipient_uid: int, arbitration_id: int, order_id: int, type: str, title: str, content: str) -> bool:
+    """
+    发送仲裁相关通知
+
+    Args:
+        recipient_uid: 接收通知的用户ID
+        arbitration_id: 仲裁ID
+        order_id: 订单ID
+        type: 通知类型 ('arbitration_initiated', 'arbitration_resolved')
+        title: 通知标题
+        content: 通知内容
+
+    Returns:
+        bool: 发送成功返回True，失败返回False
+    """
+    try:
+        db = get_db_manager()
+
+        # 构建仲裁通知的JSON格式
+        import json
+        arbitration_data = {
+            'type': 'arbitration_notification',
+            'notification_type': type,
+            'title': title,
+            'content': content,
+            'arbitration_id': arbitration_id,
+            'order_id': order_id,
+            'created_at': datetime.now().isoformat()
+        }
+
+        # 发送通知消息
+        sql = """
+        INSERT INTO messages (sender_uid, receiver_uid, content, message_type, is_read, created_at)
+        VALUES (%s, %s, %s, %s, 0, NOW())
+        """
+
+        # 使用系统用户ID (通常为1) 作为发送者
+        sender_uid = 1
+
+        message_id = db.execute_insert(sql, (
+            sender_uid,
+            recipient_uid,
+            json.dumps(arbitration_data, ensure_ascii=False),
+            'arbitration'
+        ))
+
+        logger.info(f"发送仲裁通知 - SQL参数: sender_uid={sender_uid}, recipient_uid={recipient_uid}, message_type='arbitration'")
+
+        if message_id and message_id > 0:
+            logger.info(f"仲裁通知发送成功，消息ID: {message_id}, 接收者: {recipient_uid}")
+            return True
+        else:
+            logger.error(f"仲裁通知发送失败，消息ID: {message_id}")
+            return False
+
+    except Exception as e:
+        logger.error(f"发送仲裁通知异常: {e}")
+        return False
+
+
+def send_order_notification(recipient_uid: int, order_id: int, item_title: str, renter_name: str, total_amount: float) -> bool:
+    """
+    发送订单申请通知
+
+    Args:
+        recipient_uid: 接收通知的用户ID（物主）
+        order_id: 订单ID
+        item_title: 物品标题
+        renter_name: 租赁者姓名
+        total_amount: 总金额
+
+    Returns:
+        bool: 发送成功返回True，失败返回False
+    """
+    try:
+        db = get_db_manager()
+
+        # 构建订单通知的JSON格式
+        import json
+        order_data = {
+            'type': 'order_notification',
+            'notification_type': 'order_request',
+            'title': '订单申请通知',
+            'content': f'用户 {renter_name} 申请租赁您的物品《{item_title}》，订单号：{order_id}，总金额：{total_amount} 智享币',
+            'order_id': order_id,
+            'item_title': item_title,
+            'renter_name': renter_name,
+            'total_amount': total_amount,
+            'created_at': datetime.now().isoformat()
+        }
+
+        # 发送通知消息
+        sql = """
+        INSERT INTO messages (sender_uid, receiver_uid, content, message_type, is_read, created_at)
+        VALUES (%s, %s, %s, %s, 0, NOW())
+        """
+
+        # 使用系统用户ID (通常为1) 作为发送者
+        sender_uid = 1
+
+        message_id = db.execute_insert(sql, (
+            sender_uid,
+            recipient_uid,
+            json.dumps(order_data, ensure_ascii=False),
+            'order'
+        ))
+
+        logger.info(f"发送订单通知 - SQL参数: sender_uid={sender_uid}, recipient_uid={recipient_uid}, message_type='order'")
+
+        if message_id and message_id > 0:
+            logger.info(f"订单通知发送成功，消息ID: {message_id}, 接收者: {recipient_uid}")
+            return True
+        else:
+            logger.error(f"订单通知发送失败，消息ID: {message_id}")
+            return False
+
+    except Exception as e:
+        logger.error(f"发送订单通知异常: {e}")
+        return False

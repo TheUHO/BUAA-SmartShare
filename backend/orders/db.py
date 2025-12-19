@@ -344,3 +344,5 @@ def complete_order(oid: int, actual_return_time: datetime = None,
             updates['final_total_amount'] = total_amount
 
     return update_order(oid, updates)
+
+

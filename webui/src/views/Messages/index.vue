@@ -93,7 +93,7 @@
                     </el-tag>
                   </div>
                   <h4 class="notification-title">{{ getNotificationData(message).title }}</h4>
-                  <div class="notification-body">{{ getNotificationData(message).content }}</div>
+                  <div class="notification-body" v-html="(getNotificationData(message).content || '').replace(/\n/g, '<br>')"></div>
                   <div class="notification-footer">
                     <span class="notification-time">{{ formatTime(message.created_at) }}</span>
                     <span class="notification-source">来自系统管理员</span>
@@ -257,7 +257,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh, User, Bell, Warning, InfoFilled, Tools, Lock, Plus } from '@element-plus/icons-vue'
+import { Refresh, User, Bell, Warning, InfoFilled, Tools, Lock, Plus, SuccessFilled, Document, Opportunity, ShoppingBag } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 import { messageApi, itemApi, orderApi } from '@/api/index'
 import websocketService from '@/utils/websocket'
@@ -748,10 +748,19 @@ onUnmounted(() => {
 
 // 判断是否是系统通知
 const isSystemNotification = (message) => {
-  // 检查消息内容是否是JSON格式并且包含system_notification类型
+  // 检查消息是否为系统通知类型
+  if (message.message_type === 'notification' ||
+      message.message_type === 'arbitration' ||
+      message.message_type === 'order') {
+    return true
+  }
+
+  // 检查消息内容是否是JSON格式并且包含通知类型
   try {
     const content = JSON.parse(message.content)
-    return content.type === 'system_notification'
+    return content.type === 'system_notification' ||
+           content.type === 'arbitration_notification' ||
+           content.type === 'order_notification'
   } catch {
     return false
   }
@@ -761,7 +770,12 @@ const isSystemNotification = (message) => {
 const getNotificationData = (message) => {
   try {
     const content = JSON.parse(message.content)
-    return content.type === 'system_notification' ? content : {}
+    if (content.type === 'system_notification' ||
+        content.type === 'arbitration_notification' ||
+        content.type === 'order_notification') {
+      return content
+    }
+    return {}
   } catch {
     return {}
   }
@@ -777,6 +791,15 @@ const formatLastMessage = (message) => {
     if (parsed.type === 'system_notification') {
       // 如果是系统通知，显示标题
       return `[系统通知] ${parsed.title || '系统公告'}`
+    }
+    if (parsed.type === 'arbitration_notification') {
+      // 仲裁通知
+      const typeText = parsed.notification_type === 'arbitration_initiated' ? '仲裁申请' : '仲裁结果'
+      return `[${typeText}] ${parsed.title || '仲裁通知'}`
+    }
+    if (parsed.type === 'order_notification') {
+      // 订单通知
+      return `[订单申请] ${parsed.title || '订单通知'}`
     }
     if (parsed.type === 'card') {
       // card 类型，显示简短预览
@@ -809,7 +832,12 @@ const getNotificationTypeText = (type) => {
     'system': '系统公告',
     'activity': '活动通知',
     'maintenance': '维护通知',
-    'security': '安全提醒'
+    'security': '安全提醒',
+    'arbitration_initiated': '仲裁申请',
+    'arbitration_resolved': '仲裁结果',
+    'order_request': '订单申请',
+    'arbitration': '仲裁通知',
+    'order': '订单通知'
   }
   return typeMap[type] || '系统公告'
 }
@@ -820,7 +848,12 @@ const getNotificationIcon = (type) => {
     'system': InfoFilled,
     'activity': Bell,
     'maintenance': Tools,
-    'security': Lock
+    'security': Lock,
+    'arbitration_initiated': Warning,
+    'arbitration_resolved': SuccessFilled,
+    'order_request': Document,
+    'arbitration': Opportunity,
+    'order': ShoppingBag
   }
   return iconMap[type] || Bell
 }
