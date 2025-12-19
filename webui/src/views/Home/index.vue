@@ -1,23 +1,111 @@
 <template>
   <div class="home-page">
-    <!-- 轮播横幅 -->
-    <div class="banner-section">
-      <el-carousel height="300px" indicator-position="outside">
-        <el-carousel-item v-for="banner in banners" :key="banner.id">
-          <div class="banner-item" :style="{ backgroundImage: `url(${banner.image})` }">
-            <div class="banner-content">
-              <h2>{{ banner.title }}</h2>
-              <p>{{ banner.subtitle }}</p>
-              <el-button type="primary" size="large" @click="banner.action">
-                {{ banner.buttonText }}
-              </el-button>
+    <!-- 第一屏：左分类 + 中轮播 + 右个人卡片 -->
+    <div class="first-screen">
+      <el-row :gutter="20">
+        <!-- 左侧分类 (20%) -->
+        <el-col :span="5">
+          <div class="side-categories">
+            <div class="side-categories-header">
+              <el-icon><Grid /></el-icon>
+              <span>全部分类</span>
+            </div>
+            <div class="side-categories-list">
+              <div
+                v-for="category in appStore.categories.filter(c => c.cid !== 6)"
+                :key="category.cid"
+                class="side-category-item"
+                @click="goToCategory(category.cid)"
+              >
+                <div class="category-main">
+                  <el-icon><component :is="getCategoryIcon(category.cname)" /></el-icon>
+                  <span>{{ category.cname }}</span>
+                </div>
+                <el-icon class="arrow"><ArrowRight /></el-icon>
+              </div>
+              <!-- 补全一些占位分类以保持高度一致 -->
+              <div class="side-category-item placeholder" v-for="i in Math.max(0, 6 - appStore.categories.length)" :key="'p'+i">
+                <span>更多精彩...</span>
+              </div>
             </div>
           </div>
-        </el-carousel-item>
-      </el-carousel>
+        </el-col>
+
+        <!-- 中间轮播 (14/24 -> 约60%) -->
+        <el-col :span="14">
+          <div class="banner-section">
+            <el-carousel height="400px" indicator-position="outside">
+              <el-carousel-item v-for="banner in banners" :key="banner.id">
+                <div class="banner-item" :style="{ backgroundImage: `url(${banner.image})` }">
+                  <div class="banner-content">
+                    <h2>{{ banner.title }}</h2>
+                    <p>{{ banner.subtitle }}</p>
+                    <el-button type="primary" size="large" @click="banner.action">
+                      {{ banner.buttonText }}
+                    </el-button>
+                  </div>
+                </div>
+              </el-carousel-item>
+            </el-carousel>
+          </div>
+        </el-col>
+
+        <!-- 右侧个人简略卡片 (5/24 -> 约20%) -->
+        <el-col :span="5">
+          <div class="user-brief-card">
+            <div class="user-card-header">
+              <el-avatar :size="64" :src="userStore.userInfo?.avatar_url">
+                {{ userStore.username?.charAt(0)?.toUpperCase() || '?' }}
+              </el-avatar>
+              <div class="user-welcome">
+                <p class="greeting">Hi, {{ userStore.isLoggedIn ? userStore.username : '北航学子' }}</p>
+                <p class="welcome-text">欢迎来到智享北航</p>
+              </div>
+            </div>
+
+            <div class="user-stats-brief" v-if="userStore.isLoggedIn">
+              <div class="stat-item" @click="$router.push('/profile?tab=wallet')">
+                <span class="stat-value">¥{{ userStore.userInfo?.coin || 0 }}</span>
+                <span class="stat-label">余额</span>
+              </div>
+              <div class="stat-item" @click="$router.push('/profile?tab=credit')">
+                <span class="stat-value">{{ userStore.userInfo?.credit_score || 0 }}</span>
+                <span class="stat-label">信用分</span>
+              </div>
+              <div class="stat-item" @click="$router.push('/orders/my-rentals')">
+                <span class="stat-value">{{ userStore.userInfo?.order_count || 0 }}</span>
+                <span class="stat-label">订单</span>
+              </div>
+            </div>
+
+            <div class="user-actions-brief">
+              <template v-if="userStore.isLoggedIn">
+                <el-button type="primary" class="action-btn" @click="$router.push('/publish')">发布物品</el-button>
+                <el-button class="action-btn" @click="$router.push('/profile')">个人中心</el-button>
+              </template>
+              <template v-else>
+                <el-button type="primary" class="action-btn" @click="$router.push('/login')">立即登录</el-button>
+                <el-button class="action-btn" @click="$router.push('/register')">免费注册</el-button>
+              </template>
+            </div>
+
+            <div class="notice-brief">
+              <div class="notice-header">
+                <span>平台公告</span>
+                <el-button link type="primary">更多</el-button>
+              </div>
+              <ul class="notice-list">
+                <li><el-tag size="small" type="danger">热门</el-tag> 寒假闲置物品托管服务开启</li>
+                <li><el-tag size="small" type="info">公告</el-tag> 平台信用分体系升级说明</li>
+                <li><el-tag size="small" type="success">活动</el-tag> 邀请好友赢取北航文创</li>
+              </ul>
+            </div>
+          </div>
+        </el-col>
+      </el-row>
     </div>
 
-    <!-- 分类导航 -->
+    <!-- 分类导航 (保留但样式调整) -->
     <div class="categories-section">
       <div class="section-header">
         <h3>热门分类</h3>
@@ -146,14 +234,16 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight, LocationInformation, View, ShoppingCart,
-  Monitor, Phone, Basketball, Reading, Goods, More
+  Monitor, Phone, Basketball, Reading, Goods, More, Grid
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/store/app'
+import { useUserStore } from '@/store/user'
 import { itemApi, categoryApi } from '@/api'
 import { request } from '@/utils/request'
 
 const router = useRouter()
 const appStore = useAppStore()
+const userStore = useUserStore()
 
 // 数据状态
 const itemsLoading = ref(false)
@@ -198,6 +288,10 @@ const categoryIcons = {
   '交通工具': { icon: Goods, color: '#909399' }
 }
 
+const getCategoryIcon = (name) => {
+  return categoryIcons[name]?.icon || More
+}
+
 // 显示的分类（前6个，过滤掉category=6的"其他"分类）
 const displayCategories = computed(() => {
   return appStore.categories
@@ -235,7 +329,7 @@ const fetchLatestItems = async () => {
   try {
     itemsLoading.value = true
     const response = await itemApi.getItems({
-      limit: 8,
+      limit: 10,
       offset: 0,
       sortBy: 'created_at',
       status: 'available'
@@ -257,7 +351,7 @@ const fetchPopularItems = async () => {
   try {
     popularLoading.value = true
     const response = await itemApi.getItems({
-      limit: 6,
+      limit: 10,
       offset: 0,
       sortBy: 'view_count',
       status: 'available'
@@ -282,20 +376,88 @@ onMounted(() => {
 
 <style scoped>
 .home-page {
-  max-width: 1200px;
+  max-width: 1400px;
   margin: 0 auto;
+  padding: 20px;
+}
+
+/* 第一屏布局 */
+.first-screen {
+  margin-bottom: 40px;
+}
+
+/* 左侧分类列表 */
+.side-categories {
+  background: white;
+  border-radius: 12px;
+  height: 400px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  border: 1px solid #ebeef5;
+}
+
+.side-categories-header {
+  padding: 15px 20px;
+  background: #409eff;
+  color: white;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.side-categories-list {
+  flex: 1;
+  padding: 10px 0;
+}
+
+.side-category-item {
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.3s;
+  color: #606266;
+}
+
+.side-category-item:hover {
+  background-color: #f5f7fa;
+  color: #409eff;
+}
+
+.category-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.side-category-item .arrow {
+  font-size: 12px;
+  color: #c0c4cc;
+}
+
+.side-category-item.placeholder {
+  cursor: default;
+  color: #c0c4cc;
+  font-style: italic;
+}
+
+.side-category-item.placeholder:hover {
+  background: transparent;
 }
 
 /* 轮播横幅 */
 .banner-section {
-  margin-bottom: 40px;
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .banner-item {
-  height: 300px;
+  height: 400px;
   background-size: cover;
   background-position: center;
   display: flex;
@@ -305,33 +467,117 @@ onMounted(() => {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
-.banner-item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.3);
+/* 右侧个人卡片 */
+.user-brief-card {
+  background: white;
+  border-radius: 12px;
+  height: 400px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  border: 1px solid #ebeef5;
+  box-sizing: border-box;
 }
 
-.banner-content {
+.user-card-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  color: white;
-  z-index: 1;
-  position: relative;
+  margin-bottom: 20px;
 }
 
-.banner-content h2 {
-  font-size: 36px;
-  margin-bottom: 12px;
+.user-welcome {
+  margin-top: 12px;
+}
+
+.greeting {
+  font-size: 16px;
   font-weight: bold;
+  color: #303133;
+  margin: 0;
 }
 
-.banner-content p {
-  font-size: 18px;
-  margin-bottom: 24px;
-  opacity: 0.9;
+.welcome-text {
+  font-size: 12px;
+  color: #909399;
+  margin: 4px 0 0 0;
+}
+
+.user-stats-brief {
+  display: flex;
+  justify-content: space-around;
+  margin-bottom: 20px;
+  padding: 15px 0;
+  border-top: 1px solid #f0f2f5;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: bold;
+  color: #409eff;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+}
+
+.user-actions-brief {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.action-btn {
+  flex: 1;
+  padding: 8px 0;
+}
+
+.notice-brief {
+  flex: 1;
+  background: #f8f9fb;
+  border-radius: 8px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.notice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.notice-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.notice-list li {
+  font-size: 12px;
+  color: #606266;
+  margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* 通用区块样式 */

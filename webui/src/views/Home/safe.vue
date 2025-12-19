@@ -148,7 +148,7 @@ const banners = ref([
     title: '智享北航，让闲置焕发新生',
     description: '校园闲置资产共享租赁平台，让每一件物品都发挥最大价值',
     buttonText: '立即探索',
-    gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+    gradient: 'linear-gradient(135deg, #005BAC 0%, #4FACFE 100%)'
   },
   {
     id: 2,
@@ -162,7 +162,7 @@ const banners = ref([
     title: '发布闲置，获得收益',
     description: '将闲置物品发布到平台，轻松获得额外收入',
     buttonText: '发布物品',
-    gradient: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)'
+    gradient: 'linear-gradient(135deg, #11998e 0%, #38ef7d 100%)'
   }
 ])
 
@@ -217,7 +217,7 @@ const loadLatestItems = async () => {
   try {
     console.log('正在加载最新发布物品...')
     const response = await itemApi.getItems({
-      limit: 6,
+      limit: 10,
       sortBy: 'created_at',
       sortOrder: 'desc',
       status: 'available'
@@ -266,7 +266,7 @@ const loadPopularItems = async () => {
   try {
     console.log('正在加载热门推荐物品...')
     const response = await itemApi.getItems({
-      limit: 6,
+      limit: 10,
       sortBy: 'view_count',
       sortOrder: 'desc',
       status: 'available'
@@ -345,7 +345,7 @@ onMounted(() => {
 
 <style scoped>
 .home-page {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 20px;
 }

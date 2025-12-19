@@ -97,76 +97,82 @@
     </el-header>
 
     <!-- 主体内容 -->
-    <el-container>
-      <!-- 侧边导航 -->
-      <el-aside :width="sidebarWidth" class="sidebar">
-        <el-menu
-          :default-active="$route.path"
-          class="sidebar-menu"
-          :collapse="appStore.sidebarCollapsed"
-          router
-        >
-          <el-menu-item index="/home">
-            <el-icon><House /></el-icon>
-            <template #title>首页</template>
-          </el-menu-item>
-
-          <el-menu-item index="/items">
-            <el-icon><Goods /></el-icon>
-            <template #title>物品列表</template>
-          </el-menu-item>
-
-          <!-- 订单相关菜单组 -->
-          <el-sub-menu index="orders-group" v-if="userStore.isLoggedIn">
-            <template #title>
-              <el-icon><Document /></el-icon>
-              <span>订单管理</span>
-            </template>
-            <el-menu-item index="/orders/my-rentals">
-              <el-icon><ShoppingCart /></el-icon>
-              <template #title>我的租赁</template>
-            </el-menu-item>
-            <el-menu-item index="/orders/my-leases">
-              <el-icon><TrendCharts /></el-icon>
-              <template #title>我的出租</template>
-            </el-menu-item>
-            <el-menu-item index="/orders/rental-requests">
-              <el-icon><Bell /></el-icon>
-              <template #title>收到的申请</template>
-            </el-menu-item>
-          </el-sub-menu>
-
-          <el-menu-item index="/messages" v-if="userStore.isLoggedIn">
-            <el-icon><ChatLineRound /></el-icon>
-            <template #title>消息中心</template>
-          </el-menu-item>
-
-          <!-- 管理员专用菜单 -->
-          <el-menu-item index="/admin/notifications" v-if="userStore.isLoggedIn && userStore.role === 'admin'">
-            <el-icon><Bell /></el-icon>
-            <template #title>发布通知</template>
-          </el-menu-item>
-
-          <el-menu-item index="/profile" v-if="userStore.isLoggedIn">
-            <el-icon><User /></el-icon>
-            <template #title>个人中心</template>
-          </el-menu-item>
-        </el-menu>
-
-        <!-- 折叠按钮 -->
-        <div class="collapse-button">
-          <el-button
-            link
-            :icon="appStore.sidebarCollapsed ? Expand : Fold"
-            @click="toggleSidebar"
-          />
-        </div>
-      </el-aside>
-
+    <el-container class="main-container">
       <!-- 主要内容区域 -->
       <el-main class="main-content">
         <router-view />
       </el-main>
+
+      <!-- 右侧悬浮导航条 -->
+      <div class="floating-sidebar">
+        <div class="floating-menu">
+          <el-tooltip content="首页" placement="left">
+            <div class="floating-item" @click="$router.push('/home')" :class="{ active: $route.path === '/home' }">
+              <el-icon><House /></el-icon>
+            </div>
+          </el-tooltip>
+
+          <el-tooltip content="物品列表" placement="left">
+            <div class="floating-item" @click="$router.push('/items')" :class="{ active: $route.path === '/items' }">
+              <el-icon><Goods /></el-icon>
+            </div>
+          </el-tooltip>
+
+          <template v-if="userStore.isLoggedIn">
+            <el-popover
+              placement="left"
+              trigger="hover"
+              popper-class="floating-popover"
+              :width="160"
+            >
+              <template #reference>
+                <div class="floating-item" :class="{ active: $route.path.startsWith('/orders') }">
+                  <el-icon><Document /></el-icon>
+                </div>
+              </template>
+              <div class="popover-menu">
+                <div class="popover-item" @click="$router.push('/orders/my-rentals')">
+                  <el-icon><ShoppingCart /></el-icon> <span>我的租赁</span>
+                </div>
+                <div class="popover-item" @click="$router.push('/orders/my-leases')">
+                  <el-icon><TrendCharts /></el-icon> <span>我的出租</span>
+                </div>
+                <div class="popover-item" @click="$router.push('/orders/rental-requests')">
+                  <el-icon><Bell /></el-icon> <span>收到的申请</span>
+                </div>
+              </div>
+            </el-popover>
+
+            <el-tooltip content="消息中心" placement="left">
+              <div class="floating-item" @click="$router.push('/messages')" :class="{ active: $route.path === '/messages' }">
+                <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="floating-badge">
+                  <el-icon><ChatLineRound /></el-icon>
+                </el-badge>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip v-if="userStore.role === 'admin'" content="发布通知" placement="left">
+              <div class="floating-item" @click="$router.push('/admin/notifications')" :class="{ active: $route.path === '/admin/notifications' }">
+                <el-icon><Bell /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip content="个人中心" placement="left">
+              <div class="floating-item" @click="$router.push('/profile')" :class="{ active: $route.path === '/profile' }">
+                <el-icon><User /></el-icon>
+              </div>
+            </el-tooltip>
+          </template>
+
+          <div class="floating-divider"></div>
+
+          <el-tooltip content="回到顶部" placement="left">
+            <div class="floating-item back-to-top" @click="scrollToTop">
+              <el-icon><ArrowUp /></el-icon>
+            </div>
+          </el-tooltip>
+        </div>
+      </div>
     </el-container>
 
     <!-- 底部 -->
@@ -185,7 +191,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, ChatLineRound, Plus, User, Document, Goods, House,
-  ArrowDown, SwitchButton, Expand, Fold, ShoppingCart, TrendCharts, Bell
+  ArrowDown, SwitchButton, Expand, Fold, ShoppingCart, TrendCharts, Bell, ArrowUp
 } from '@element-plus/icons-vue'
 
 import { useUserStore } from '@/store/user'
@@ -199,11 +205,6 @@ const appStore = useAppStore()
 // 响应式数据
 const searchKeyword = ref('')
 const unreadCount = ref(0)
-
-// 计算属性
-const sidebarWidth = computed(() => {
-  return appStore.sidebarCollapsed ? '64px' : '200px'
-})
 
 // 方法
 const handleSearch = () => {
@@ -231,8 +232,11 @@ const goToRegister = () => {
   router.push('/register')
 }
 
-const toggleSidebar = () => {
-  appStore.toggleSidebar()
+const scrollToTop = () => {
+  window.scrollTo({
+    top: 0,
+    behavior: 'smooth'
+  })
 }
 
 const handleUserCommand = async (command) => {
@@ -403,46 +407,92 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
-/* 侧边栏样式 */
-.sidebar {
+/* 悬浮侧边栏样式 */
+.floating-sidebar {
+  position: fixed;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1000;
+}
+
+.floating-menu {
   background: white;
-  border-right: 1px solid #e4e7ed;
-  transition: width 0.3s;
-  position: relative;
-  overflow: hidden !important;
-}
-
-.sidebar-menu {
-  border-right: none;
-  height: calc(100vh - 120px);
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-/* 隐藏滚动条 */
-.sidebar-menu::-webkit-scrollbar {
-  width: 0;
-  display: none;
-}
-
-.sidebar-menu:not(.el-menu--collapse) {
-  width: 200px;
-}
-
-/* 隐藏折叠时的横向滚动条 */
-.el-menu--collapse {
-  width: 64px;
-  overflow: hidden;
-}
-
-.collapse-button {
-  position: absolute;
-  bottom: 20px;
-  left: 0;
-  width: 100%;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  padding: 8px 0;
+  border: 1px solid #ebeef5;
+}
+
+.floating-item {
+  width: 48px;
+  height: 48px;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #606266;
+  transition: all 0.3s;
+  position: relative;
+}
+
+.floating-item:hover {
+  color: #409eff;
+  background-color: #f5f7fa;
+}
+
+.floating-item.active {
+  color: #409eff;
+  background-color: #ecf5ff;
+}
+
+.floating-item .el-icon {
+  font-size: 22px;
+}
+
+.floating-divider {
+  height: 1px;
+  background-color: #ebeef5;
+  margin: 4px 8px;
+}
+
+.back-to-top {
+  color: #909399;
+}
+
+.floating-badge :deep(.el-badge__content) {
+  top: 10px;
+  right: 10px;
+}
+
+/* Popover 样式 */
+.popover-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.popover-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.3s;
+  color: #606266;
+  font-size: 14px;
+}
+
+.popover-item:hover {
+  background-color: #f5f7fa;
+  color: #409eff;
+}
+
+.popover-item .el-icon {
+  font-size: 16px;
 }
 
 /* 主内容区域 */
@@ -450,6 +500,7 @@ onUnmounted(() => {
   background: #f5f5f5;
   padding: 20px;
   min-height: calc(100vh - 120px);
+  width: 100%;
 }
 
 /* 底部样式 */

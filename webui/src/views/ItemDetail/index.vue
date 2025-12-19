@@ -11,9 +11,10 @@
 
     <!-- 物品详情主体 -->
     <div class="detail-content" v-loading="loading">
-      <el-row :gutter="24">
-        <!-- 左侧：物品图片 -->
-        <el-col :span="12">
+      <!-- 第一部分：图片与基本信息 -->
+      <el-row :gutter="24" class="top-section-row">
+        <!-- 左侧：物品图片 (40%) -->
+        <el-col :span="10">
           <div class="image-section">
             <div class="main-image">
               <el-image
@@ -21,6 +22,7 @@
                 fit="cover"
                 class="item-main-image"
                 :preview-src-list="imageList"
+                :initial-index="imageList.indexOf(currentImage)"
                 alt="物品图片"
               />
             </div>
@@ -38,8 +40,8 @@
           </div>
         </el-col>
 
-        <!-- 右侧：物品信息 -->
-        <el-col :span="12">
+        <!-- 右侧：物品信息 (60%) -->
+        <el-col :span="14">
           <div class="info-section">
             <!-- 物品标题和价格 -->
             <div class="title-price">
@@ -64,7 +66,7 @@
             <!-- 物品描述 -->
             <div class="description-section">
               <h3>物品描述</h3>
-                <div class="description" v-html="renderMarkdown(itemInfo.description)"></div>
+              <div class="description" v-html="renderMarkdown(itemInfo.description)"></div>
             </div>
 
             <!-- 物品详细信息 -->
@@ -77,93 +79,132 @@
                 <el-descriptions-item label="所在位置">{{ itemInfo.location }}</el-descriptions-item>
               </el-descriptions>
             </div>
-
-            <!-- 租用操作 -->
-            <div class="action-section" v-if="itemInfo.status === 'available'">
-              <div class="rental-options">
-                <el-form :model="rentalForm" label-position="left" label-width="80px">
-                  <el-form-item label="开始时间">
-                    <el-date-picker
-                      v-model="rentalForm.startDate"
-                      type="date"
-                      placeholder="选择开始日期"
-                      :disabledDate="disabledDate"
-                      style="width: 100%"
-                    />
-                  </el-form-item>
-                  <el-form-item label="租用天数">
-                    <el-input-number
-                      v-model="rentalForm.days"
-                      :min="1"
-                      :max="30"
-                      controls-position="right"
-                    />
-                  </el-form-item>
-                  <el-form-item label="结束时间">
-                    <el-date-picker
-                      v-model="endDate"
-                      type="date"
-                      placeholder="结束日期"
-                      disabled
-                      style="width: 100%"
-                    />
-                  </el-form-item>
-                  <el-form-item label="日租金">
-                    <span class="price-display">¥{{ itemInfo.price }}/天</span>
-                  </el-form-item>
-                  <el-form-item label="押金">
-                    <span class="price-display">¥{{ itemInfo.deposit }}</span>
-                  </el-form-item>
-                  <el-form-item label="总费用">
-                    <span class="total-cost">¥{{ totalCost }}</span>
-                  </el-form-item>
-                </el-form>
-              </div>
-              <div class="action-buttons">
-                <el-button type="primary" size="large" @click="handleRent">
-                  立即租用
-                </el-button>
-                <el-button size="large" @click="handleContact">
-                  联系出租方
-                </el-button>
-                <el-button
-                  :type="isFavorited ? 'danger' : 'default'"
-                  size="large"
-                  @click="handleFavorite"
-                  :icon="Star"
-                >
-                  {{ isFavorited ? '已收藏' : '收藏' }}
-                </el-button>
-              </div>
-            </div>
           </div>
         </el-col>
       </el-row>
 
-      <!-- 出租方信息 -->
-      <div class="owner-section">
-        <el-card>
-          <template #header>
-            <h3>出租方信息</h3>
-          </template>
-          <div class="owner-info">
-            <el-avatar :size="60" :src="ownerInfo.avatar" />
-            <div class="owner-details">
-              <h4>{{ ownerInfo.username }}</h4>
-              <div class="owner-stats">
-                <el-rate
-                  v-model="ownerInfo.rating"
-                  disabled
-                  show-score
-                  text-color="#ff9900"
-                />
-                <span class="member-since">注册时间: {{ formatDate(ownerInfo.created_at) }}</span>
+      <!-- 第二部分：出租方信息与租用操作 -->
+      <el-row :gutter="24" class="bottom-section-row">
+        <!-- 左侧：出租方信息 (40%) -->
+        <el-col :span="10">
+          <el-card class="owner-card compact-card">
+            <template #header>
+              <div class="card-header">
+                <h3>出租方信息</h3>
+              </div>
+            </template>
+            <div class="owner-info-horizontal">
+              <el-avatar :size="56" :src="ownerInfo.avatar" />
+              <div class="owner-details">
+                <h4>{{ ownerInfo.username }}</h4>
+                <div class="owner-stats">
+                  <el-rate
+                    v-model="ownerInfo.rating"
+                    disabled
+                    show-score
+                    text-color="#ff9900"
+                  />
+                </div>
+              </div>
+              <div class="owner-meta-actions">
+                <span class="member-since">注册: {{ formatDate(ownerInfo.created_at) }}</span>
+                <el-button type="primary" @click="handleContact">发送消息</el-button>
               </div>
             </div>
-            <el-button type="primary" @click="handleContact">发送消息</el-button>
-          </div>
-        </el-card>
-      </div>
+          </el-card>
+        </el-col>
+
+        <!-- 右侧：租用操作 (60%) -->
+        <el-col :span="14">
+          <el-card class="action-card compact-card" v-if="itemInfo.status === 'available'">
+            <template #header>
+              <div class="card-header">
+                <h3>租用操作</h3>
+              </div>
+            </template>
+            <div class="action-section-compact">
+              <el-form :model="rentalForm" label-position="top" class="compact-form">
+                <el-row :gutter="20">
+                  <!-- 租用表单左栏 -->
+                  <el-col :span="12">
+                    <el-row :gutter="10">
+                      <el-col :span="24">
+                        <el-form-item label="开始时间">
+                          <el-date-picker
+                            v-model="rentalForm.startDate"
+                            type="date"
+                            placeholder="开始日期"
+                            :disabledDate="disabledDate"
+                            style="width: 100%"
+                          />
+                        </el-form-item>
+                      </el-col>
+                      <el-col :span="24">
+                        <el-form-item label="结束时间">
+                          <el-date-picker
+                            v-model="endDate"
+                            type="date"
+                            placeholder="结束日期"
+                            disabled
+                            style="width: 100%"
+                          />
+                        </el-form-item>
+                      </el-col>
+                    </el-row>
+                    <el-row>
+                      <el-col :span="24">
+                        <el-form-item label="租用天数" class="no-margin-bottom">
+                          <el-input-number
+                            v-model="rentalForm.days"
+                            :min="1"
+                            :max="30"
+                            controls-position="right"
+                            style="width: 100%"
+                          />
+                        </el-form-item>
+                      </el-col>
+                    </el-row>
+                  </el-col>
+                  <!-- 租用表单右栏 -->
+                  <el-col :span="12" class="price-summary-col-compact">
+                    <div class="price-items-group">
+                      <div class="price-item-small">
+                        <span class="label">日租金</span>
+                        <span class="value">¥{{ itemInfo.price }}</span>
+                      </div>
+                      <div class="price-item-small">
+                        <span class="label">押金</span>
+                        <span class="value">¥{{ itemInfo.deposit }}</span>
+                      </div>
+                      <div class="price-item-small total-small">
+                        <span class="label">总计</span>
+                        <span class="value total-cost-small">¥{{ totalCost }}</span>
+                      </div>
+                    </div>
+                    <div class="action-buttons-row">
+                      <el-button type="primary" size="large" @click="handleRent" class="rent-btn">
+                        立即租用
+                      </el-button>
+                      <el-button
+                        :type="isFavorited ? 'danger' : 'default'"
+                        size="large"
+                        @click="handleFavorite"
+                        :icon="Star"
+                        class="fav-btn"
+                      >
+                        {{ isFavorited ? '已收藏' : '收藏' }}
+                      </el-button>
+                    </div>
+                  </el-col>
+                </el-row>
+              </el-form>
+            </div>
+          </el-card>
+          <el-card class="action-card compact-card unavailable-card" v-else>
+            <el-empty description="该物品目前不可租用" :image-size="60" />
+          </el-card>
+        </el-col>
+      </el-row>
 
       <!-- 评价区域 -->
       <div class="reviews-section">
@@ -657,7 +698,7 @@ onMounted(() => {
 
 <style scoped>
 .item-detail-page {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 20px;
 }
@@ -670,38 +711,63 @@ onMounted(() => {
   min-height: 400px;
 }
 
+.top-section-row {
+  margin-bottom: 30px;
+  display: flex;
+  height: 560px; /* 固定高度以确保左右对齐 */
+}
+
 /* 图片区域 */
 .image-section {
-  position: sticky;
-  top: 20px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px; /* 使用 gap 替代 margin-bottom 确保间距不重叠 */
+}
+
+.main-image {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
 }
 
 .item-main-image {
   width: 100%;
-  height: 400px;
-  border-radius: 8px;
-  margin-bottom: 10px;
+  height: 100%;
 }
 
 .image-thumbnails {
+  height: 72px;
   display: flex;
-  gap: 8px;
+  gap: 10px;
   overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE 10+ */
+}
+
+.image-thumbnails::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
 }
 
 .thumbnail {
-  width: 80px;
-  height: 80px;
+  flex-shrink: 0;
+  width: 72px; /* 增加宽度以匹配高度 */
+  height: 72px; /* 撑满容器高度 */
   border-radius: 4px;
   overflow: hidden;
   cursor: pointer;
   border: 2px solid transparent;
-  transition: border-color 0.3s;
+  transition: all 0.3s;
+  box-sizing: border-box;
 }
 
 .thumbnail:hover,
 .thumbnail.active {
   border-color: #409eff;
+  transform: translateY(-2px);
 }
 
 .thumbnail .el-image {
@@ -711,106 +777,136 @@ onMounted(() => {
 
 /* 信息区域 */
 .info-section {
-  padding-left: 20px;
+  height: 100%; /* 撑满父容器高度 */
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  padding: 25px;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+  box-sizing: border-box;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
 }
 
 .title-price {
-  margin-bottom: 20px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid #f0f2f5;
+  padding-bottom: 12px;
 }
 
 .item-title {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: bold;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   color: #303133;
+  line-height: 1.3;
 }
 
 .price-info {
   display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.price {
-  font-size: 24px;
-  font-weight: bold;
-  color: #e6a23c;
-}
-
-.deposit {
-  font-size: 16px;
-  color: #909399;
-}
-
-.status-section {
-  margin-bottom: 20px;
-  display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 15px;
 }
 
-.view-count {
-  color: #909399;
-  font-size: 14px;
-}
-
-.description-section,
-.details-section {
-  margin-bottom: 20px;
-}
-
-.description-section h3,
-.details-section h3 {
-  margin-bottom: 10px;
-  color: #303133;
-}
-
-.description {
-  line-height: 1.6;
-  color: #606266;
-}
-
-.action-section {
-  margin-top: 30px;
-  padding: 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background-color: #fafafa;
-}
-
-.rental-options {
-  margin-bottom: 20px;
-}
-
-.total-cost {
-  font-size: 18px;
-  font-weight: bold;
-  color: #e6a23c;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 10px;
-}
-
-.total-cost {
-  font-size: 20px;
+.price {
+  font-size: 26px;
   font-weight: bold;
   color: #f56c6c;
 }
 
-.price-display {
+.deposit {
+  font-size: 14px;
+  color: #909399;
+}
+
+.status-section {
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-count {
+  color: #909399;
+  font-size: 13px;
+}
+
+.description-section {
+  margin-bottom: 15px;
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.description-section h3,
+.details-section h3 {
+  font-size: 15px;
+  margin-bottom: 10px;
+  color: #303133;
+  position: relative;
+  padding-left: 12px;
+}
+
+.description-section h3::before,
+.details-section h3::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 14px;
+  background-color: #409eff;
+  border-radius: 2px;
+}
+
+.description {
+  line-height: 1.7;
+  color: #606266;
+  font-size: 14px;
+}
+
+.details-section {
+  margin-top: auto;
+}
+
+/* 下方区域压缩 */
+.bottom-section-row {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: stretch;
+}
+
+.bottom-section-row .el-col {
+  display: flex;
+}
+
+.compact-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.compact-card :deep(.el-card__header) {
+  padding: 10px 15px;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.compact-card :deep(.el-card__body) {
+  padding: 12px 15px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.card-header h3 {
+  margin: 0;
   font-size: 16px;
-  font-weight: 500;
-  color: #409eff;
+  font-weight: 600;
 }
 
-/* 出租方信息 */
-.owner-section {
-  margin-top: 30px;
-}
-
-.owner-info {
+.owner-info-horizontal {
   display: flex;
   align-items: center;
   gap: 15px;
@@ -821,19 +917,113 @@ onMounted(() => {
 }
 
 .owner-details h4 {
-  margin-bottom: 8px;
+  font-size: 16px;
+  margin: 0 0 5px 0;
   color: #303133;
 }
 
 .owner-stats {
   display: flex;
   align-items: center;
-  gap: 15px;
+}
+
+.owner-meta-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .member-since {
   color: #909399;
+  font-size: 12px;
+}
+
+.action-section-compact {
+  width: 100%;
+}
+
+.compact-form :deep(.el-form-item) {
+  margin-bottom: 12px;
+}
+
+.compact-form :deep(.el-form-item__label) {
+  padding-bottom: 4px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.no-margin-bottom {
+  margin-bottom: 0 !important;
+}
+
+.price-summary-col-compact {
+  border-left: 1px solid #f0f2f5;
+  padding-left: 20px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.price-items-group {
+  margin-bottom: 10px;
+}
+
+.price-item-small {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.price-item-small .label {
+  color: #909399;
+}
+
+.price-item-small .value {
+  font-weight: 500;
+  color: #f56c6c; /* 金额计算颜色变为红色 */
+}
+
+.total-small {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #ebeef5;
+}
+
+.total-small .label {
+  font-weight: bold;
+  color: #303133;
   font-size: 14px;
+}
+
+.total-cost-small {
+  font-size: 20px;
+  font-weight: bold;
+  color: #f56c6c;
+}
+
+.action-buttons-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.rent-btn {
+  flex: 2;
+}
+
+.fav-btn {
+  flex: 1;
+}
+
+.unavailable-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f5f7fa;
+  min-height: 140px;
 }
 
 /* 评价区域 */

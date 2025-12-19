@@ -9,188 +9,178 @@
       ref="formRef"
       :model="formData"
       :rules="rules"
-      label-width="100px"
+      label-position="top"
       class="publish-form"
     >
-      <!-- 基本信息 -->
-      <el-card class="form-section">
+      <!-- 发布物品信息 -->
+      <el-card class="form-section publish-big-card">
         <template #header>
-          <h3>基本信息</h3>
-        </template>
-
-        <el-form-item label="物品名称" prop="name" required>
-          <el-input
-            v-model="formData.name"
-            placeholder="请输入物品名称"
-            maxlength="50"
-            show-word-limit
-          />
-        </el-form-item>
-
-        <el-form-item label="分类" prop="category" required>
-          <el-select v-model="formData.category" placeholder="请选择物品分类" style="width: 100%;">
-            <el-option
-              v-for="category in categories"
-              :key="category.value"
-              :label="category.label"
-              :value="category.value"
-            />
-          </el-select>
-        </el-form-item>
-
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="所在校区" prop="campus" required>
-              <el-select v-model="formData.campus" placeholder="请选择校区" style="width: 100%;">
-                <el-option label="学院路校区" value="xueyuanlu" />
-                <el-option label="沙河校区" value="shahe" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="具体位置" prop="location">
-              <el-input
-                v-model="formData.location"
-                placeholder="如：宿舍楼号、教学楼等"
-                maxlength="100"
-              />
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-form-item label="物品描述" prop="description" required>
-          <el-input
-            v-model="formData.description"
-            type="textarea"
-            :rows="4"
-            placeholder="请详细描述物品的特点、规格、使用说明等"
-            maxlength="500"
-            show-word-limit
-          />
-        </el-form-item>
-
-        <el-form-item label="物品图片" prop="image" required>
-          <div class="image-upload-container">
-            <el-upload
-              class="image-uploader"
-              :action="''"
-              :http-request="handleImageUpload"
-              :before-upload="beforeImageUpload"
-              :on-success="onImageSuccess"
-              :show-file-list="false"
-              :disabled="imageUploading"
-            >
-              <img v-if="formData.image" :src="formData.image" class="uploaded-image" />
-              <div v-else class="upload-placeholder">
-                <el-icon v-if="!imageUploading" class="upload-icon"><Plus /></el-icon>
-                <el-icon v-else class="upload-icon loading"><Loading /></el-icon>
-                <div class="upload-text">
-                  {{ imageUploading ? '上传中...' : '点击上传图片' }}
-                </div>
-              </div>
-            </el-upload>
-            <div class="upload-tips">
-              <p>• 支持 JPG、PNG、GIF、WebP 格式</p>
-              <p>• 图片大小不超过 5MB</p>
-              <p>• 建议尺寸：800x600 像素</p>
-            </div>
-            <div v-if="imageUploadProgress > 0 && imageUploadProgress < 100" class="upload-progress">
-              <el-progress :percentage="imageUploadProgress" />
-            </div>
+          <div class="publish-big-header">
+            <h3>物品信息</h3>
+            <div class="header-sub"></div>
           </div>
-        </el-form-item>
-      </el-card>
-
-      <!-- 租赁信息 -->
-      <el-card class="form-section">
-        <template #header>
-          <h3>租赁信息</h3>
         </template>
 
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="租金" prop="rentPrice" required>
-              <el-input-number
-                v-model="formData.rentPrice"
-                :min="1"
-                :max="9999"
-                :precision="2"
-                style="width: 100%;"
-              />
-              <span class="unit">元/天</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="押金" prop="deposit" required>
-              <el-input-number
-                v-model="formData.deposit"
-                :min="0"
-                :max="99999"
-                :precision="2"
-                style="width: 100%;"
-              />
-              <span class="unit">元</span>
-            </el-form-item>
-          </el-col>
-        </el-row>
+        <!-- 基本信息 行 -->
+        <div class="section-sub">
+          <h4>基本信息</h4>
+          <el-form-item label="物品名称" prop="name" required>
+            <el-input v-model="formData.name" placeholder="请输入物品名称" maxlength="50" show-word-limit style="width: 100%;" />
+          </el-form-item>
 
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="最短租期" prop="minDays">
-              <el-input-number
-                v-model="formData.minDays"
-                :min="1"
-                :max="30"
-                style="width: 100%;"
-              />
-              <span class="unit">天</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="最长租期" prop="maxDays">
-              <el-input-number
-                v-model="formData.maxDays"
-                :min="1"
-                :max="365"
-                style="width: 100%;"
-              />
-              <span class="unit">天</span>
-            </el-form-item>
-          </el-col>
-        </el-row>
+          <el-row :gutter="40">
+            <el-col :span="9">
+              <el-form-item label="分类" prop="category" required>
+                <el-select v-model="formData.category" placeholder="请选择物品分类" style="width: 100%;">
+                  <el-option v-for="category in categories" :key="category.value" :label="category.label" :value="category.value" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="15">
+              <el-form-item label="校区 / 位置">
+                <el-row :gutter="10" style="margin: 0; width: 100%;">
+                  <el-col :span="8">
+                    <el-form-item prop="campus" required style="margin:0">
+                      <el-select v-model="formData.campus" placeholder="校区" style="width: 100%;">
+                        <el-option label="学院路校区" value="xueyuanlu" />
+                        <el-option label="沙河校区" value="shahe" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="16">
+                    <el-form-item prop="location" style="margin:0">
+                      <el-input v-model="formData.location" placeholder="如：宿舍楼号、教学楼等" maxlength="100" style="width: 100%;" />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </el-form-item>
+            </el-col>
+          </el-row>
+
+          <el-row :gutter="40">
+            <el-col :span="9">
+              <el-form-item label="物品图片" prop="image_urls" required>
+                <div class="image-upload-container">
+                  <el-upload class="image-uploader" :action="''" :http-request="handleImageUpload" :before-upload="beforeImageUpload" :on-success="onImageSuccess" :show-file-list="false" :disabled="imageUploading" multiple>
+                    <template #default>
+                      <div v-if="formData.image_urls && formData.image_urls.length > 0" class="carousel-preview">
+                        <el-carousel height="240px" arrow="always">
+                          <el-carousel-item v-for="(img, idx) in formData.image_urls" :key="idx">
+                            <div class="carousel-image-wrapper">
+                              <img :src="img" class="uploaded-image" />
+                              <el-button class="remove-image-btn" type="danger" size="mini" @click.stop.prevent="removeImage(idx)">删除</el-button>
+                            </div>
+                          </el-carousel-item>
+                        </el-carousel>
+                      </div>
+                      <div v-else class="upload-placeholder">
+                        <el-icon v-if="!imageUploading" class="upload-icon"><Plus /></el-icon>
+                        <el-icon v-else class="upload-icon loading"><Loading /></el-icon>
+                        <div class="upload-text">{{ imageUploading ? '上传中...' : '点击或拖拽上传图片（可多张）' }}</div>
+                      </div>
+                    </template>
+                  </el-upload>
+                  <div class="upload-tips"><p>• 支持 JPG、PNG、GIF、WebP 格式</p><p>• 图片大小不超过 5MB，最多 8 张</p></div>
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :span="15">
+              <el-form-item label="物品描述" prop="description" required>
+                <el-input v-model="formData.description" type="textarea" :rows="14" placeholder="请详细描述物品" maxlength="500" show-word-limit />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </div>
+
+        <!-- 租赁信息 行 -->
+        <div class="section-sub">
+          <h4>租赁信息</h4>
+          <el-row :gutter="20">
+            <el-col :span="6">
+              <el-form-item label="租金" prop="rentPrice" required>
+                <el-input-number v-model="formData.rentPrice" :min="1" :max="9999" :precision="2" style="width:100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="6">
+              <el-form-item label="押金" prop="deposit" required>
+                <el-input-number v-model="formData.deposit" :min="0" :max="99999" :precision="2" style="width:100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="6">
+              <el-form-item label="最短租期" prop="minDays">
+                <el-input-number v-model="formData.minDays" :min="1" :max="30" style="width:100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="6">
+              <el-form-item label="最长租期" prop="maxDays">
+                <el-input-number v-model="formData.maxDays" :min="1" :max="365" style="width:100%" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </div>
+
+        <!-- 其他设置 行 -->
+        <div class="section-sub">
+          <h4>其他设置</h4>
+          <el-row :gutter="40">
+            <el-col :span="9">
+              <el-form-item label="交付方式">
+                <el-checkbox-group v-model="formData.deliveryMethods">
+                  <el-checkbox value="face_to_face">面交</el-checkbox>
+                  <el-checkbox value="pickup">自取</el-checkbox>
+                  <el-checkbox value="delivery">配送（费用另计）</el-checkbox>
+                </el-checkbox-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="15">
+              <el-form-item label="备注">
+                <el-input v-model="formData.notes" type="textarea" :rows="1" placeholder="其他需要说明的信息（可选）" maxlength="200" show-word-limit />
+              </el-form-item>
+            </el-col>
+          </el-row>
+
+          <div class="agree-row">
+            <el-checkbox v-model="formData.agreeTerms" class="agree-checkbox">我已阅读并同意
+              <span class="agreement-link" @click="publishAgreementVisible = true">发布协议</span>与
+              <span class="agreement-link" @click="serviceTermsVisible = true">服务条款</span>
+            </el-checkbox>
+          </div>
+        </div>
       </el-card>
 
-      <!-- 其他设置 -->
-      <el-card class="form-section">
-        <template #header>
-          <h3>其他设置</h3>
+      <!-- 发布协议弹窗 -->
+      <el-dialog v-model="publishAgreementVisible" title="发布协议" width="600px" append-to-body>
+        <div class="agreement-content">
+          <h4>1. 物品信息真实性</h4>
+          <p>用户在发布物品时，必须保证所填写的物品名称、描述、图片等信息真实、准确、完整。严禁发布虚假信息或误导性描述。</p>
+          <h4>2. 物品合法性保证</h4>
+          <p>用户保证对所发布的物品拥有合法的处分权。严禁发布任何违反国家法律法规、侵犯他人知识产权或违禁的物品。</p>
+          <h4>3. 交易风险提示</h4>
+          <p>本平台仅提供信息发布与撮合服务。用户应自行核实交易对方的身份及物品状况，并承担租赁过程中的损坏、丢失等风险。</p>
+          <h4>4. 平台审核与管理</h4>
+          <p>平台有权对用户发布的内容进行审核。对于违反协议的内容，平台有权不经通知直接采取删除、屏蔽或限制账号功能等措施。</p>
+        </div>
+        <template #footer>
+          <el-button type="primary" @click="publishAgreementVisible = false">确 定</el-button>
         </template>
+      </el-dialog>
 
-        <el-form-item label="交付方式">
-          <el-checkbox-group v-model="formData.deliveryMethods">
-            <el-checkbox value="face_to_face">面交</el-checkbox>
-            <el-checkbox value="pickup">自取</el-checkbox>
-            <el-checkbox value="delivery">配送（费用另计）</el-checkbox>
-          </el-checkbox-group>
-        </el-form-item>
-
-        <el-form-item label="备注">
-          <el-input
-            v-model="formData.notes"
-            type="textarea"
-            :rows="3"
-            placeholder="其他需要说明的信息（可选）"
-            maxlength="200"
-            show-word-limit
-          />
-        </el-form-item>
-
-        <el-form-item prop="agreeTerms" required>
-          <el-checkbox v-model="formData.agreeTerms" required>
-            我已阅读并同意《发布协议》和《服务条款》
-          </el-checkbox>
-        </el-form-item>
-      </el-card>
+      <!-- 服务条款弹窗 -->
+      <el-dialog v-model="serviceTermsVisible" title="服务条款" width="600px" append-to-body>
+        <div class="agreement-content">
+          <h4>1. 服务说明</h4>
+          <p>智享·BUAA 是一个校园闲置物品租赁分享平台。我们致力于为北航校友提供便捷、安全的资源共享环境。</p>
+          <h4>2. 用户行为规范</h4>
+          <p>用户在使用本服务时，应遵守法律法规及校园管理规定，不得利用本平台从事任何非法活动或损害他人利益的行为。</p>
+          <h4>3. 隐私保护</h4>
+          <p>平台将严格保护用户的个人隐私信息。除法律规定或用户授权外，平台不会向第三方泄露用户的联系方式等敏感数据。</p>
+          <h4>4. 免责声明</h4>
+          <p>因不可抗力、网络故障或第三方原因导致的服务中断或数据丢失，平台不承担法律责任。用户应妥善保管账号密码。</p>
+        </div>
+        <template #footer>
+          <el-button type="primary" @click="serviceTermsVisible = false">确 定</el-button>
+        </template>
+      </el-dialog>
 
       <!-- 操作按钮 -->
       <div class="form-actions">
@@ -218,6 +208,10 @@ const userStore = useUserStore()
 
 const formRef = ref()
 const submitLoading = ref(false)
+
+// 协议弹窗控制
+const publishAgreementVisible = ref(false)
+const serviceTermsVisible = ref(false)
 
 // 编辑模式
 const isEditMode = ref(false)
@@ -247,11 +241,11 @@ const loadItemData = async (iid) => {
     formData.deliveryMethods = ['face_to_face']
     formData.notes = ''
 
-    // 处理图片
+    // 处理图片（多图支持）
     if (item.image_urls && item.image_urls.length > 0) {
-      formData.image = typeof item.image_urls === 'string'
-        ? JSON.parse(item.image_urls)[0]
-        : item.image_urls[0]
+      formData.image_urls = Array.isArray(item.image_urls)
+        ? item.image_urls
+        : (typeof item.image_urls === 'string' ? JSON.parse(item.image_urls) : [])
     }
 
     // 编辑模式不需要重新同意条款
@@ -292,7 +286,7 @@ const formData = reactive({
   description: '',
   campus: '',
   location: '',
-  image: '', // 图片URL
+  image_urls: [], // 多图 URL 列表
   rentPrice: null,
   deposit: null,
   minDays: 1,
@@ -326,7 +320,7 @@ const rules = {
     { required: true, message: '请输入押金', trigger: 'blur' },
     { type: 'number', min: 0, max: 99999, message: '押金必须在 0-99999 元之间', trigger: 'blur' }
   ],
-  image: [
+  image_urls: [
     { required: true, message: '请上传物品图片', trigger: 'change' }
   ],
   agreeTerms: [
@@ -371,7 +365,10 @@ const handleImageUpload = async (options) => {
       imageUploadProgress.value = Math.round(progress * 100)
     })
 
-    formData.image = response.data.url
+    const url = response.data.url
+    // 推入图片数组（保持顺序）
+    if (!formData.image_urls) formData.image_urls = []
+    formData.image_urls.push(url)
     ElMessage.success('图片上传成功!')
   } catch (error) {
     console.error('图片上传失败:', error)
@@ -387,6 +384,12 @@ const onImageSuccess = () => {
   // 由 handleImageUpload 处理
 }
 
+// 移除已上传的图片
+const removeImage = (idx) => {
+  if (!formData.image_urls) return
+  formData.image_urls.splice(idx, 1)
+}
+
 // 表单提交
 const handleSubmit = async () => {
   if (!formRef.value) return
@@ -399,7 +402,7 @@ const handleSubmit = async () => {
       return
     }
 
-    if (!formData.image) {
+    if (!formData.image_urls || formData.image_urls.length === 0) {
       ElMessage.warning('请上传物品图片')
       return
     }
@@ -434,7 +437,7 @@ const handleSubmit = async () => {
       location: formData.location || '',
       daily_rent: formData.rentPrice,
       deposit: formData.deposit,
-      image_urls: formData.image ? [formData.image] : []
+      image_urls: formData.image_urls || []
     }
 
     // 新建模式需要 owner_uid
@@ -491,7 +494,7 @@ const handleCancel = () => {
 <style scoped>
 .publish-page {
   padding: 20px;
-  max-width: 800px;
+  max-width: 1200px;
   margin: 0 auto;
 }
 
@@ -515,6 +518,50 @@ const handleCancel = () => {
   margin-bottom: 20px;
 }
 
+.publish-big-card { max-width: 1200px; margin: 0 auto; }
+.publish-big-header { display:flex; justify-content:space-between; align-items:center }
+.publish-big-header .header-sub { color:#909399; font-size:13px }
+.section-sub { padding: 14px 0; border-bottom: 1px dashed #eef2f6; margin-bottom: 12px }
+.section-sub h4 { margin: 0 0 16px 0; font-size:15px; color: #606266; font-weight: 600; }
+.publish-form :deep(.el-form-item__label) {
+  font-weight: 600;
+  color: #303133;
+  padding-bottom: 8px;
+}
+
+.agree-row { display:flex; justify-content:center; margin-top:8px }
+.agree-row .agree-checkbox { font-size:13px }
+
+.agreement-link {
+  color: #409eff;
+  cursor: pointer;
+  margin: 0 4px;
+  transition: color 0.2s;
+}
+
+.agreement-link:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
+.agreement-content {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 0 10px;
+}
+
+.agreement-content h4 {
+  margin: 16px 0 8px 0;
+  color: #303133;
+}
+
+.agreement-content p {
+  line-height: 1.6;
+  color: #606266;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
 .form-section h3 {
   font-size: 16px;
   color: #303133;
@@ -531,35 +578,38 @@ const handleCancel = () => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
 }
 
 .image-uploader {
-  width: 200px;
-  height: 200px;
+  width: 100%;
 }
 
 .image-uploader :deep(.el-upload) {
   border: 1px dashed #d9d9d9;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  transition: 0.2s;
-  width: 200px;
-  height: 200px;
+  transition: all 0.3s;
+  width: 100%;
+  min-height: 240px;
   display: flex;
   align-items: center;
   justify-content: center;
+  background-color: #fafafa;
 }
 
 .image-uploader :deep(.el-upload:hover) {
   border-color: #409eff;
+  background-color: #f5f7fa;
 }
 
 .uploaded-image {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background-color: #f0f2f5;
 }
 
 .upload-placeholder {
@@ -568,12 +618,13 @@ const handleCancel = () => {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #8c939d;
+  color: #909399;
+  padding: 20px;
 }
 
 .upload-icon {
-  font-size: 28px;
-  margin-bottom: 8px;
+  font-size: 32px;
+  margin-bottom: 12px;
 }
 
 .upload-icon.loading {
@@ -587,12 +638,32 @@ const handleCancel = () => {
 
 .upload-text {
   font-size: 14px;
+  text-align: center;
+  line-height: 1.4;
 }
 
 .upload-tips {
   color: #909399;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
+  background: #f8f9fb;
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.carousel-preview {
+  width: 100%;
+}
+.carousel-image-wrapper { position: relative; display:flex; align-items:center; justify-content:center; height:240px; background-color: #f0f2f5; }
+.carousel-image-wrapper img.uploaded-image { width:100%; height:100%; object-fit:contain }
+.remove-image-btn { position:absolute; top:8px; right:8px; background: rgba(245, 108, 108, 0.8); color:white; border: none; }
+.remove-image-btn:hover { background: rgba(245, 108, 108, 1); }
+
+.delivery-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 5px 0;
 }
 
 .upload-tips p {

@@ -380,30 +380,50 @@
             <!-- 余额展示 -->
             <el-row :gutter="20" style="margin-bottom: 20px;">
               <el-col :span="12">
-                <el-card shadow="hover">
-                  <div class="wallet-balance-card">
-                    <div class="balance-label">当前智享币余额</div>
-                    <div class="balance-amount">¥ {{ userInfo.coin || 0 }}</div>
-                    <div class="balance-actions">
-                      <el-button type="primary" size="small">充值</el-button>
-                      <el-button size="small">提现</el-button>
+                <div class="wallet-balance-inline">
+                  <div class="row-top">
+                    <div class="id-box">账户 ID: {{ userInfo.uid || '—' }}</div>
+                    <div class="card-brand">智享 • BUAA</div>
+                  </div>
+
+                  <div class="row-middle">
+                    <div class="balance-main">
+                      <div class="balance-sub">可用余额</div>
+                      <div class="balance-amount">¥ {{ formatCurrency(userInfo.coin || 0) }}</div>
                     </div>
                   </div>
-                </el-card>
+
+                  <div class="row-bottom">
+                    <div class="net-earn">本月净收益：<strong>¥{{ formatCurrency(monthlyIncome - monthlyExpense) }}</strong></div>
+                    <div class="card-actions">
+                      <el-button type="primary" size="small">充值</el-button>
+                      <el-button type="default" size="small">提现</el-button>
+                    </div>
+                  </div>
+                </div>
               </el-col>
               <el-col :span="12">
-                <el-card shadow="hover">
-                  <div class="wallet-stat-card">
-                    <div class="stat-item">
-                      <span class="stat-label">本月收入</span>
-                      <span class="stat-value">¥ {{ monthlyIncome }}</span>
+                <div class="wallet-stats-wrapper">
+                  <div class="small-stat-card income">
+                    <div class="card-left">
+                      <el-icon class="card-icon"><TrendCharts /></el-icon>
                     </div>
-                    <div class="stat-item">
-                      <span class="stat-label">本月支出</span>
-                      <span class="stat-value">¥ {{ monthlyExpense }}</span>
+                    <div class="card-right">
+                      <div class="card-label">本月收入</div>
+                      <div class="card-value">¥ {{ formatCurrency(monthlyIncome) }}</div>
                     </div>
                   </div>
-                </el-card>
+
+                  <div class="small-stat-card expense">
+                    <div class="card-left">
+                      <el-icon class="card-icon"><ShoppingCart /></el-icon>
+                    </div>
+                    <div class="card-right">
+                      <div class="card-label">本月支出</div>
+                      <div class="card-value">¥ {{ formatCurrency(monthlyExpense) }}</div>
+                    </div>
+                  </div>
+                </div>
               </el-col>
             </el-row>
 
@@ -424,7 +444,7 @@
                 <el-empty description="暂无交易记录" />
               </div>
 
-              <el-table :data="paginatedTransactions" v-else>
+              <el-table :data="paginatedTransactions" v-else v-loading="loadingTransactions">
                 <el-table-column prop="description" label="交易描述" width="200" />
                 <el-table-column prop="type" label="类型" width="80">
                   <template #default="{ row }">
@@ -451,7 +471,8 @@
                 <div style="color:#909399; font-size:13px;">共 {{ totalTransactions }} 条</div>
                 <el-pagination
                   background
-                  :current-page.sync="txPage"
+                  :current-page="txPage"
+                  @update:current-page="handleTxPageChange"
                   :page-size="txPageSize"
                   :total="totalTransactions"
                   layout="prev, pager, next, jumper"
@@ -464,14 +485,19 @@
               <template #header>
                 <div class="card-header">
                   <span>信用记录</span>
+                  <el-select v-model="creditFilter" size="small" style="width: 150px; margin-left: 12px;">
+                    <el-option label="全部记录" value="all" />
+                    <el-option label="增加记录" value="reward" />
+                    <el-option label="减少记录" value="penalty" />
+                  </el-select>
                 </div>
               </template>
 
-              <div v-if="creditLogs.length === 0" style="text-align: center; padding: 20px;">
+              <div v-if="filteredCreditLogs.length === 0" style="text-align: center; padding: 20px;">
                 <el-empty description="暂无信用记录" />
               </div>
 
-              <el-table :data="creditLogs.slice((creditPage-1)*creditPageSize, (creditPage-1)*creditPageSize + creditPageSize)" v-else>
+              <el-table :data="paginatedCredit" v-else>
                 <el-table-column prop="type" label="类型" width="120">
                   <template #default="{ row }">
                     <el-tag :type="row.type === 'reward' ? 'success' : (row.type === 'penalty' ? 'danger' : 'info')">
@@ -596,7 +622,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, onMounted, onActivated, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -705,6 +731,7 @@ const creditLogs = ref([])
 const creditPage = ref(1)
 const creditPageSize = ref(8)
 const creditTotal = ref(0)
+const creditFilter = ref('all')
 const txPage = ref(1)
 const txPageSize = ref(8)
 const totalTransactions = ref(0)
@@ -714,6 +741,18 @@ const paginatedTransactions = computed(() => {
   totalTransactions.value = list.length
   const start = (txPage.value - 1) * txPageSize.value
   return list.slice(start, start + txPageSize.value)
+})
+
+const filteredCreditLogs = computed(() => {
+  if (creditFilter.value === 'all') return creditLogs.value || []
+  return (creditLogs.value || []).filter(c => c.type === creditFilter.value)
+})
+
+const paginatedCredit = computed(() => {
+  const list = filteredCreditLogs.value || []
+  creditTotal.value = list.length
+  const start = (creditPage.value - 1) * creditPageSize.value
+  return list.slice(start, start + creditPageSize.value)
 })
 
 // 隐私设置（已关闭）
@@ -796,6 +835,27 @@ const getStatusText = (status) => {
   }
   return texts[status] || status
 }
+
+// 格式化金额为保留两位小数的字符串
+const formatCurrency = (val) => {
+  const n = parseFloat(val) || 0
+  return n.toFixed(2)
+}
+
+// 交易分页处理
+const handleTxPageChange = (page) => {
+  txPage.value = page
+  // 目前交易使用的是客户端分页（已一次性拉取），如需服务器分页可在此处发起请求
+}
+
+// 切换钱包筛选时重置页码
+watch(walletFilter, () => {
+  txPage.value = 1
+})
+
+watch(creditFilter, () => {
+  creditPage.value = 1
+})
 
 // 订单状态辅助函数
 const getOrderStatusType = (status) => {
@@ -1878,6 +1938,37 @@ const formatMessageContent = (message) => {
     }
   }
 
+  // 检查是否为卡片消息
+  try {
+    const parsed = typeof message.content === 'string' ? JSON.parse(message.content) : message.content
+    if (parsed && parsed.type === 'card') {
+      const card = parsed
+      const img = card.data.image || (card.data.image_urls && card.data.image_urls[0]) || ''
+      const title = card.data.title || card.data.item_title || (card.data.oid ? ('订单 ' + card.data.oid) : '')
+      const desc = card.data.description || ''
+      const meta = card.card_type === 'item' ? ('日租: ¥' + (card.data.daily_rent || '-')) : ('状态: ' + (card.data.status || '-') + ' 押金: ¥' + (card.data.deposit || '-') + ' 总计: ¥' + (card.data.total_rent || '-'))
+
+      // 点击跳转：物品详情 / 订单详情
+      const itemLink = card.data.iid ? `/items/${card.data.iid}` : '#'
+      const orderLink = card.data.oid ? `/orders/${card.data.oid}` : '#'
+      const badgeText = card.card_type === 'item' ? '物品' : '订单'
+      const badgeColor = card.card_type === 'item' ? '#409EFF' : '#67C23A'
+      return `<div class="system-notification-card" style="padding:12px;margin:8px 0;background:#fff;border-radius:8px;border:1px solid #eef3fb;display:flex;align-items:center;gap:12px;max-width:680px;margin-right:auto;">
+        <a href="${itemLink}" style="width:110px;flex-shrink:0;display:flex;align-items:center;justify-content:center">
+          <img src="${img || '/placeholder.jpg'}" style="width:100%;height:80px;object-fit:cover;border-radius:6px" />
+        </a>
+        <div style="flex:1">
+          <div style="font-weight:600;color:#303133;margin-bottom:6px"><a href="${itemLink}" style="color:inherit;text-decoration:none">${title}</a></div>
+          <div style="color:#606266;line-height:1.4;white-space:pre-wrap">${desc}</div>
+          <div style="color:#909399;font-size:12px;margin-top:8px">${meta}</div>
+        </div>
+        <div style="min-width:140px;text-align:right;color:#c0c4cc;font-size:12px">${formatTime(message.created_at)}<div style="margin-top:8px">${card.card_type === 'order' ? `<a href="${orderLink}" style="display:inline-block;padding:6px 10px;border-radius:6px;background:${badgeColor};color:#fff;text-decoration:none">查看订单</a>` : `<a href="${itemLink}" style="display:inline-block;padding:6px 10px;border-radius:6px;background:${badgeColor};color:#fff;text-decoration:none">查看物品</a>`}</div></div>
+      </div>`
+    }
+  } catch (e) {
+    // 解析失败，继续走 markdown 渲染
+  }
+
   // 普通消息使用原有的markdown渲染
   return renderMarkdown(message.content)
 }
@@ -2030,6 +2121,39 @@ const initializeProfilePage = async () => {
   color: #909399;
 }
 
+.wallet-balance-card {
+  padding: 18px;
+}
+
+.wallet-balance-card.bank-style {
+  background: linear-gradient(135deg, #4f93ff, #67c23a);
+  color: white;
+  border-radius: 10px;
+}
+
+.wallet-balance-card .balance-top {
+  display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;
+}
+.wallet-balance-card .balance-label { font-size:14px; opacity:0.95 }
+.wallet-balance-card .balance-chip { background: rgba(255,255,255,0.12); padding:4px 8px; border-radius:12px; font-size:12px }
+.wallet-balance-card .balance-amount { font-size:24px; font-weight:700; margin-bottom:10px }
+.wallet-balance-card .balance-actions { display:flex; gap:8px }
+
+.balance-card-container { padding: 0 }
+
+/* Enhanced bank-style visuals */
+.wallet-balance-card.enhanced { padding: 18px 20px; border-radius: 14px; box-shadow: 0 6px 14px rgba(0,0,0,0.06); overflow: hidden; background: linear-gradient(90deg,#5fb0f6 0%, #4fc08a 100%); }
+.wallet-balance-card.enhanced .card-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px }
+.wallet-balance-card.enhanced .card-chip { width:44px; height:28px; background: rgba(255,255,255,0.12); border-radius:4px }
+.wallet-balance-card.enhanced .card-brand { font-size:13px; opacity:0.95 }
+.wallet-balance-card.enhanced .balance-main { display:flex; flex-direction:column; gap:4px }
+.wallet-balance-card.enhanced .balance-amount { font-size:28px; font-weight:800 }
+.wallet-balance-card.enhanced .balance-sub { font-size:12px; opacity:0.95 }
+.wallet-balance-card.enhanced .card-meta { display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:12px }
+.wallet-balance-card.enhanced .card-number { font-size:12px; opacity:0.95 }
+.wallet-balance-card.enhanced .card-actions .el-button { margin-left:8px }
+.wallet-balance-card.enhanced .card-footer { margin-top:12px; font-size:12px; opacity:0.95 }
+
 .profile-menu {
   border: none;
 }
@@ -2088,24 +2212,29 @@ const initializeProfilePage = async () => {
 }
 
 .placeholder {
-  padding: 60px 20px;
-  text-align: center;
-  color: #909399;
-  font-size: 14px;
+  padding: 18px;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(135deg,#6db8ff 0,#5aa7ff 50%,#3e7ce6 100%);
 }
-
-/* 概览页面样式 */
-.stats-grid {
-  margin-bottom: 24px;
-}
+.wallet-balance-card.enhanced .row-top{display:flex;justify-content:space-between;align-items:center}
+.wallet-balance-card.enhanced .row-top .id-box{background:rgba(255,255,255,0.12);padding:8px;border-radius:8px;font-size:13px;font-weight:600}
+.wallet-balance-card.enhanced .row-top .card-brand{font-weight:600}
+.wallet-balance-card.enhanced .row-middle{padding:8px 0}
+.wallet-balance-card.enhanced .balance-main{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:84px}
+.wallet-balance-card.enhanced .balance-amount{font-size:30px;font-weight:800}
+.wallet-balance-card.enhanced .balance-sub{font-size:12px;opacity:0.95;margin-bottom:6px}
+.wallet-balance-card.enhanced .row-bottom{display:flex;justify-content:space-between;align-items:center}
+.wallet-balance-card.enhanced .net-earn{font-size:13px;opacity:0.95}
+.wallet-balance-card.enhanced .card-actions{display:flex;gap:8px}
 
 .stat-card {
   background: #fff;
-  border: 1px solid #ebeef5;
+  border: 1px ;
   border-radius: 8px;
   padding: 20px;
   text-align: center;
-  transition: box-shadow 0.3s ease;
+  transition: box-shadow 0.18s ease, transform 0.12s ease;
   cursor: pointer;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   display: flex;
@@ -2159,6 +2288,50 @@ const initializeProfilePage = async () => {
   font-weight: bold;
   margin: 8px 0;
   color: #303133;
+}
+
+/* Inline balance column (no card box) */
+.wallet-balance-inline{
+  padding: 18px 20px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(90deg,#5fb0f6 0%, #4fc08a 100%);
+}
+.wallet-balance-inline .row-top{display:flex;justify-content:space-between;align-items:center}
+.wallet-balance-inline .id-box{background:rgba(255,255,255,0.12);padding:8px;border-radius:8px;font-size:13px;font-weight:600}
+.wallet-balance-inline .card-brand{font-weight:600}
+.wallet-balance-inline .row-middle{padding:8px 0}
+.wallet-balance-inline .balance-main{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:84px}
+.wallet-balance-inline .balance-amount{font-size:30px;font-weight:800}
+.wallet-balance-inline .balance-sub{font-size:12px;opacity:0.95;margin-bottom:6px}
+.wallet-balance-inline .row-bottom{display:flex;justify-content:space-between;align-items:center}
+.wallet-balance-inline .net-earn{font-size:13px;opacity:0.95}
+.wallet-balance-inline .card-actions{display:flex;gap:8px}
+
+/* Right-side stat card styling */
+.wallet-stat-card{
+  display:flex;align-items:center;justify-content:space-between;padding:14px;border-radius:12px;gap:12px;background:#fff;box-shadow:0 6px 14px rgba(0,0,0,0.04)
+}
+.wallet-stat-card .stat-item{flex:1;text-align:center}
+.wallet-stat-card .divider-vertical{width:1px;height:48px;background:#f2f2f2;border-radius:2px}
+.wallet-stat-card .stat-label{font-size:13px;color:#909399}
+.wallet-stat-card .stat-value{font-size:18px;font-weight:700;color:#303133;margin-top:6px}
+
+/* New small stat cards for income/expense */
+.wallet-stats-wrapper{display:flex;flex-direction:column;gap:12px;max-width:420px;margin-right:auto}
+.small-stat-card{width:50%;min-height: 92px;display:flex;gap:20px;align-items:center;padding:12px;border-radius:12px;color:#fff;box-shadow:0 6px 14px rgba(0,0,0,0.04)}
+.small-stat-card .card-left{width:56px;height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.12)}
+.small-stat-card .card-icon{font-size:24px;color:#fff}
+.small-stat-card .card-right{flex:1}
+.small-stat-card .card-label{font-size:13px;opacity:0.95}
+.small-stat-card .card-value{font-size:20px;font-weight:800;margin-top:4px}
+.small-stat-card .card-note{font-size:12px;color:rgba(255,255,255,0.85);margin-top:6px}
+.small-stat-card .muted{opacity:0.85;font-weight:600}
+.small-stat-card.income{background:linear-gradient(90deg,#67c23a, #4fc08a)}
+.small-stat-card.expense{background:linear-gradient(90deg,#f56c6c, #ff8a65)}
+
+@media (max-width: 720px){
+  .wallet-stats-wrapper{flex-direction:column}
 }
 
 .stat-text {

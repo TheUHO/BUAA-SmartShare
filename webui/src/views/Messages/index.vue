@@ -63,7 +63,7 @@
 
           <!-- 消息列表 -->
           <div class="messages-list" ref="messagesContainer" v-loading="loadingMessages">
-            <!-- 系统通知消息 -->
+              <!-- 系统通知 / 卡片 / 普通消息 -->
             <div
               v-for="message in messages"
               :key="message.mid"
@@ -98,6 +98,37 @@
                     <span class="notification-time">{{ formatTime(message.created_at) }}</span>
                     <span class="notification-source">来自系统管理员</span>
                   </div>
+                </div>
+              </template>
+
+              <!-- 卡片消息 -->
+              <template v-else-if="isCardMessage(message)">
+                <div class="card-message-content">
+                  <el-card class="card-message" shadow="hover" @click="() => handleCardClick(message)">
+                    <div class="card-badge" :class="getCardData(message).card_type === 'item' ? 'badge-item' : 'badge-order'">{{ getCardData(message).card_type === 'item' ? '物品' : '订单' }}</div>
+                    <div style="display:flex;gap:12px;align-items:center">
+                      <div style="width:120px;flex-shrink:0">
+                        <img :src="getCardData(message).data.image || (getCardData(message).data.image_urls && getCardData(message).data.image_urls[0]) || ''" style="width:120px;height:90px;object-fit:cover;border-radius:6px" />
+                      </div>
+                      <div style="flex:1">
+                        <div style="display:flex;align-items:center;gap:8px"><div style="font-weight:600;font-size:15px">{{ getCardData(message).data.title }}</div></div>
+                        <div style="color:#666;margin-top:6px;line-height:1.3">{{ getCardData(message).data.description }}</div>
+                        <div style="margin-top:8px;color:#909399;font-size:12px">
+                          <template v-if="getCardData(message).card_type === 'item'">
+                            日租: ¥{{ getCardData(message).data.daily_rent || '-' }}
+                          </template>
+                          <template v-else>
+                            状态: {{ getCardData(message).data.status || '-' }}<br />
+                            押金: ¥{{ getCardData(message).data.deposit || '-' }}&nbsp; 租金: ¥{{ getCardData(message).data.daily_rent || '-' }}&nbsp; 总计: ¥{{ getCardData(message).data.total_rent || '-' }}
+                          </template>
+                        </div>
+                      </div>
+                      <div style="flex-shrink:0">
+                        <!-- 可扩展：在客户端直接提供操作按钮 -->
+                      </div>
+                    </div>
+                    <div style="margin-top:8px;text-align:right;color:#c0c4cc;font-size:12px">{{ formatTime(message.created_at) }}</div>
+                  </el-card>
                 </div>
               </template>
 
@@ -140,7 +171,21 @@
                 @keydown="handleMessageKeydown"
                 :disabled="sending"
               />
+
+              <!-- 当输入为空时显示“+”按钮，点击弹出快速发送弹窗 -->
               <el-button
+                v-if="!newMessage.trim()"
+                circle
+                @click="openQuickSendDialog"
+                class="quick-send-button"
+                title="发送我的足迹/订单"
+              >
+                <el-icon><Plus /></el-icon>
+              </el-button>
+
+              <!-- 普通发送按钮 -->
+              <el-button
+                v-else
                 type="primary"
                 @click="sendMessage"
                 :disabled="!newMessage.trim() || sending"
@@ -154,6 +199,56 @@
           </div>
         </div>
       </div>
+
+      <!-- 快速发送弹窗 -->
+      <el-dialog v-model="showQuickSendDialog" title="快速发送" width="70%" :close-on-click-modal="false">
+        <div v-loading="loadingQuickList">
+          <el-tabs v-model="activeQuickTab">
+            <el-tab-pane label="最近浏览的物品" name="items">
+              <el-row :gutter="12">
+                <el-col v-for="item in recentItems" :key="item.iid" :span="6">
+                  <el-card :body-style="{ padding: '8px' }">
+                    <div style="height:110px;overflow:hidden;display:flex;align-items:center;justify-content:center">
+                      <img :src="item.image_urls?.[0] || item.image_url || ''" style="width:100%;height:100%;object-fit:cover" />
+                    </div>
+                    <div style="margin-top:8px">
+                      <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ item.title }}</div>
+                      <div style="color:#888;font-size:12px;height:34px;overflow:hidden;text-overflow:ellipsis">{{ item.description }}</div>
+                      <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
+                        <div style="font-size:13px">日租: ¥{{ item.daily_rent || '-' }}</div>
+                        <el-button type="primary" size="mini" @click="sendCardMessage('item', item)">发送</el-button>
+                      </div>
+                    </div>
+                  </el-card>
+                </el-col>
+              </el-row>
+              <div v-if="recentItems.length === 0" class="empty-state"><el-empty description="暂无物品" /></div>
+            </el-tab-pane>
+
+            <el-tab-pane label="相关订单" name="orders">
+              <el-row :gutter="12">
+                <el-col v-for="o in relatedOrders" :key="o.oid" :span="12">
+                  <el-card>
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                      <div>
+                        <div style="font-weight:600">订单 {{ o.oid }}</div>
+                        <div style="color:#888;font-size:12px">物品: {{ o.item_title || o.item_name || '-' }}</div>
+                        <div style="color:#888;font-size:12px">租期: {{ o.start_time || '-' }} - {{ o.end_time || '-' }}</div>
+                      </div>
+                      <el-button type="primary" size="mini" @click="sendCardMessage('order', o)">发送</el-button>
+                    </div>
+                  </el-card>
+                </el-col>
+              </el-row>
+              <div v-if="relatedOrders.length === 0" class="empty-state"><el-empty description="暂无相关订单" /></div>
+            </el-tab-pane>
+          </el-tabs>
+        </div>
+        <template #footer>
+          <el-button @click="showQuickSendDialog = false">取消</el-button>
+        </template>
+      </el-dialog>
+
     </div>
   </div>
 </template>
@@ -162,11 +257,12 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh, User, Bell, Warning, InfoFilled, Tools, Lock } from '@element-plus/icons-vue'
+import { Refresh, User, Bell, Warning, InfoFilled, Tools, Lock, Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
-import { messageApi } from '@/api/index'
+import { messageApi, itemApi, orderApi } from '@/api/index'
 import websocketService from '@/utils/websocket'
 import { renderMarkdown } from '@/utils/markdown'
+import { useRouter } from 'vue-router'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -180,6 +276,7 @@ const loadingMessages = ref(false)
 const sending = ref(false)
 
 const currentUserId = computed(() => userStore.userInfo?.uid)
+const router = useRouter()
 
 // 选择对话
 const selectConversation = async (conversation) => {
@@ -224,6 +321,10 @@ const loadMessages = async (otherUserId) => {
       msgs.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
       messages.value = msgs
       await nextTick()
+      // 补全每条卡片消息的图片/数据
+      for (const m of messages.value) {
+        enrichCardData(m)
+      }
       scrollToBottom()
     } else {
       messages.value = []
@@ -288,18 +389,125 @@ const sendMessage = async () => {
     scrollToBottom()
 
     // 更新对话列表
-    const conversation = conversations.value.find(
-      c => c.otherUserId === selectedConversation.value.otherUserId
-    )
-    if (conversation) {
-      conversation.lastMessage = messageContent
-      conversation.lastMessageTime = new Date().toISOString()
-    }
+    // 将对话移动到顶部并更新最后消息预览
+    moveConversationToTop(selectedConversation.value.otherUserId, messageContent, newMessageItem.created_at)
   } catch (error) {
     console.error('发送消息失败:', error)
     ElMessage.error('发送消息失败')
   } finally {
     sending.value = false
+  }
+}
+
+// 快速发送弹窗相关
+const showQuickSendDialog = ref(false)
+const activeQuickTab = ref('items')
+const recentItems = ref([])
+const relatedOrders = ref([])
+const loadingQuickList = ref(false)
+
+const openQuickSendDialog = async () => {
+  if (!selectedConversation.value || !currentUserId.value) return
+  showQuickSendDialog.value = true
+  loadingQuickList.value = true
+  try {
+    // 获取对方的物品（作为展示）
+    const itemsResp = await itemApi.getItemsByUser(selectedConversation.value.otherUserId)
+    recentItems.value = (itemsResp && itemsResp.data) ? itemsResp.data.slice(0, 8) : []
+
+    // 获取当前用户的订单并筛选出与对方相关的订单（双方参与）
+    const ordersResp = await orderApi.getUserOrders(currentUserId.value, { role: 'all' })
+    let myOrders = (ordersResp && ordersResp.data) ? ordersResp.data : []
+    relatedOrders.value = myOrders.filter(o => (o.renter_uid === selectedConversation.value.otherUserId || o.owner_uid === selectedConversation.value.otherUserId)).slice(0, 8)
+  } catch (e) {
+    console.error('加载快速发送列表失败:', e)
+    recentItems.value = []
+    relatedOrders.value = []
+  } finally {
+    loadingQuickList.value = false
+  }
+}
+
+const sendCardMessage = async (type, payload) => {
+  if (!selectedConversation.value) return
+  // 构建 Markdown 卡片内容：图片 + 标题 + 简短信息 + 链接（如果有）
+  let md = ''
+  // 构建结构化卡片对象并发送（服务端也可识别并持久化）
+  const card = { type: 'card', card_type: type, data: {} }
+  if (type === 'item') {
+    const item = payload
+    card.data = {
+      iid: item.iid,
+      title: item.title,
+      description: item.description,
+      image_urls: item.image_urls || (item.image_url ? [item.image_url] : []),
+      image: (item.image_urls && item.image_urls[0]) || item.image_url || '',
+      daily_rent: item.daily_rent
+    }
+  } else if (type === 'order') {
+    const o = payload
+    // 如果有 iid，尝试拉取物品详情以获取图片与 owner
+    let itemData = null
+    if (o.iid) {
+      try {
+        const itemResp = await itemApi.getItemById(o.iid)
+        if (itemResp && itemResp.status === 'success' && itemResp.data) itemData = itemResp.data
+      } catch (e) {
+        console.warn('获取订单关联物品失败', e)
+      }
+    }
+
+    card.data = {
+      oid: o.oid,
+      iid: o.iid || (itemData && itemData.iid),
+      title: o.item_title || o.item_name || (itemData && itemData.title) || `订单 ${o.oid}`,
+      description: itemData?.description || o.remark || '',
+      image_urls: itemData?.image_urls || (itemData?.image_url ? [itemData.image_url] : []),
+      image: (itemData?.image_urls && itemData.image_urls[0]) || itemData?.image_url || '',
+      owner_uid: itemData?.owner_uid || o.owner_uid || null,
+      renter_uid: o.renter_uid || null,
+      start_time: o.start_time,
+      end_time: o.end_time,
+      deposit: o.deposit,
+      daily_rent: o.daily_rent,
+      total_rent: o.total_rent,
+      status: o.status
+    }
+  }
+
+  try {
+    const response = await messageApi.sendMessage({
+      sender_uid: currentUserId.value,
+      receiver_uid: selectedConversation.value.otherUserId,
+      content: JSON.stringify(card)
+    })
+
+    if (response && response.status === 'success') {
+      ElMessage.success('已发送卡片')
+    } else {
+      ElMessage.error('发送失败')
+    }
+
+    // 本地添加并刷新（content 使用结构化 JSON 字符串）
+    const now = new Date().toISOString()
+    messages.value.push({
+      mid: Date.now(),
+      sender_uid: currentUserId.value,
+      receiver_uid: selectedConversation.value.otherUserId,
+      content: JSON.stringify(card),
+      created_at: now,
+      is_read: true
+    })
+    // 把对话移动到顶部并用卡片标题作预览
+    const preview = type === 'item' ? `【卡片】${card.data.title}` : `【卡片】订单 ${card.data.oid}`
+    moveConversationToTop(selectedConversation.value.otherUserId, preview, now)
+
+    showQuickSendDialog.value = false
+    await nextTick()
+    scrollToBottom()
+  } catch (e) {
+    console.error('发送卡片消息失败:', e)
+    ElMessage.error('发送卡片消息失败')
   }
 }
 
@@ -393,6 +601,8 @@ const handleWebSocketMessage = (message) => {
     ) {
       if (!messages.value.find(m => m.mid === msg.mid)) {
         messages.value.push(msg)
+        // 若为卡片消息且缺少图片，尝试补全
+        enrichCardData(msg)
         scrollToBottom()
       }
     }
@@ -416,6 +626,73 @@ const handleWebSocketMessage = (message) => {
     console.log('消息已标记为已读')
   } else if (type === 'error') {
     ElMessage.error(message.message || '发生错误')
+  }
+}
+
+// 补全卡片数据
+const enrichCardData = async (msg) => {
+  if (!msg || !isCardMessage(msg)) return
+  try {
+    const card = getCardData(msg)
+    if (!card) return
+    const iid = card.data?.iid
+    if (iid && !(card.data.image || (card.data.image_urls && card.data.image_urls.length))) {
+      const resp = await itemApi.getItemById(iid)
+      if (resp && resp.status === 'success' && resp.data) {
+        const item = resp.data
+        card.data.image_urls = item.image_urls || (item.image_url ? [item.image_url] : [])
+        card.data.image = (card.data.image_urls && card.data.image_urls[0]) || item.image_url || ''
+        card.data.title = card.data.title || item.title
+        card.data.description = card.data.description || item.description
+        card.data.owner_uid = card.data.owner_uid || item.owner_uid
+        // 更新消息内容为新的 JSON 字符串（保持后端原始格式）
+        msg.content = JSON.stringify(card)
+      }
+    }
+  } catch (e) {
+    console.warn('enrichCardData failed', e)
+  }
+}
+
+// 判断是否为卡片消息
+const isCardMessage = (message) => {
+  try {
+    const content = typeof message.content === 'string' ? JSON.parse(message.content) : message.content
+    return content && content.type === 'card'
+  } catch {
+    return false
+  }
+}
+
+// 解析卡片消息数据
+const getCardData = (message) => {
+  try {
+    const content = typeof message.content === 'string' ? JSON.parse(message.content) : message.content
+    return content && content.type === 'card' ? content : {}
+  } catch {
+    return {}
+  }
+}
+
+// 将对话移动到列表顶部
+const moveConversationToTop = (otherUserId, lastMessage, lastMessageTime) => {
+  const idx = conversations.value.findIndex(c => c.otherUserId === otherUserId)
+  if (idx !== -1) {
+    const conv = conversations.value.splice(idx, 1)[0]
+    conv.lastMessage = lastMessage || conv.lastMessage
+    conv.lastMessageTime = lastMessageTime || new Date().toISOString()
+    conversations.value.unshift(conv)
+  }
+}
+
+// 点击卡片跳转（物品或订单）
+const handleCardClick = (message) => {
+  const card = getCardData(message)
+  if (!card || !card.card_type) return
+  if (card.card_type === 'item' && card.data && card.data.iid) {
+    router.push({ path: `/items/${card.data.iid}` })
+  } else if (card.card_type === 'order' && card.data && card.data.oid) {
+    router.push({ path: `/orders/${card.data.oid}` })
   }
 }
 
@@ -500,6 +777,11 @@ const formatLastMessage = (message) => {
     if (parsed.type === 'system_notification') {
       // 如果是系统通知，显示标题
       return `[系统通知] ${parsed.title || '系统公告'}`
+    }
+    if (parsed.type === 'card') {
+      // card 类型，显示简短预览
+      const title = parsed.data?.title || parsed.data?.item_title || (parsed.data?.oid ? ('订单 ' + parsed.data.oid) : '')
+      return `[卡片] ${title || '卡片消息'}`
     }
   } catch {
     // 解析失败，显示原始消息
@@ -769,6 +1051,38 @@ const getNotificationPriorityText = (priority) => {
   position: relative;
 }
 
+/* 卡片消息居中显示 */
+.card-message-content {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin: 0 auto;
+}
+.card-message {
+  width: 600px;
+  max-width: 90vw;
+  border-radius: 12px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #eef6ff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+
+.card-message { position: relative; }
+.card-badge {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: white;
+  z-index: 5;
+}
+.card-message { padding-top: 20px; }
+.card-badge.badge-item { background: #409eff; }
+.card-badge.badge-order { background: #67c23a; }
+
 .system-notification-content::before {
   content: '';
   position: absolute;
@@ -958,7 +1272,7 @@ const getNotificationPriorityText = (priority) => {
 }
 
 .send-button {
-  height: 40px;
+  height: 32px;
   padding: 0 20px;
 }
 
