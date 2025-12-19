@@ -409,18 +409,40 @@ onUnmounted(() => {
   border-right: 1px solid #e4e7ed;
   transition: width 0.3s;
   position: relative;
+  overflow: hidden !important;
 }
 
 .sidebar-menu {
   border-right: none;
   height: calc(100vh - 120px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 隐藏滚动条 */
+.sidebar-menu::-webkit-scrollbar {
+  width: 0;
+  display: none;
+}
+
+.sidebar-menu:not(.el-menu--collapse) {
+  width: 200px;
+}
+
+/* 隐藏折叠时的横向滚动条 */
+.el-menu--collapse {
+  width: 64px;
+  overflow: hidden;
 }
 
 .collapse-button {
   position: absolute;
   bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 /* 主内容区域 */

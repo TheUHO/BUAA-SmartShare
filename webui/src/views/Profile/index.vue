@@ -190,7 +190,7 @@
                 </el-descriptions-item>
                 <el-descriptions-item label="信用分">
                   <el-rate
-                    :value="Math.round((userInfo.credit_score || 100) / 20)"
+                    :model-value="userInfo.credit_score >= 100 ? 5 : Math.floor(userInfo.credit_score / 20)"
                     disabled
                     show-score
                     :score-template="(userInfo.credit_score || 100) + ' 分'"
