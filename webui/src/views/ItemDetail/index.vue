@@ -16,7 +16,7 @@
         <!-- 左侧：物品图片 (40%) -->
         <el-col :span="10">
           <div class="image-section">
-            <div class="main-image">
+            <div class="main-image" :class="{ 'has-thumbnails': imageList.length > 1 }">
               <el-image
                 :src="currentImage"
                 fit="cover"
@@ -736,6 +736,11 @@ onMounted(() => {
 .item-main-image {
   width: 100%;
   height: 100%;
+  max-height: 556px;
+}
+
+.has-thumbnails .item-main-image {
+  max-height: 470px; /* 有缩略图时设置绝对高度 */
 }
 
 .image-thumbnails {
