@@ -193,6 +193,8 @@ def resolve_arbitration_view(request, aid):
         admin_uid = data.get('admin_uid')
         penalty_amount = float(data.get('penalty_amount', 0.0))
         penalized_user_uid = data.get('penalized_user_uid')
+        applicant_credit_change = int(data.get('applicant_credit_change', 0))
+        respondent_credit_change = int(data.get('respondent_credit_change', 0))
 
         # 解决仲裁
         success = arbitration_db.resolve_arbitration(
@@ -200,7 +202,9 @@ def resolve_arbitration_view(request, aid):
             admin_uid=admin_uid,
             decision=decision,
             penalty_amount=penalty_amount,
-            penalized_user_uid=penalized_user_uid
+            penalized_user_uid=penalized_user_uid,
+            applicant_credit_change=applicant_credit_change,
+            respondent_credit_change=respondent_credit_change
         )
 
         if success:

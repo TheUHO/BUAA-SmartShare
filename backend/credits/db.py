@@ -486,3 +486,55 @@ def get_credit_statistics(uid: int = None) -> Dict[str, Any]:
     except Exception as e:
         print(f"获取信用统计失败: {e}")
         return {}
+
+
+def get_credit_changes_by_arbitration(oid: int, applicant_uid: int, respondent_uid: int) -> Dict[str, Any]:
+    """
+    根据订单号和双方用户ID获取仲裁相关的信用分变动
+
+    Args:
+        oid: 订单ID
+        applicant_uid: 申请人用户ID
+        respondent_uid: 被申请人用户ID
+
+    Returns:
+        包含双方信用分变动的字典
+    """
+    try:
+        sql = """
+        SELECT uid, type, amount, reason, before_score, after_score, created_at
+        FROM credit_logs
+        WHERE related_oid = %s
+        AND uid IN (%s, %s)
+        AND reason IN ('仲裁胜诉奖励', '仲裁败诉惩罚')
+        ORDER BY created_at DESC
+        """
+
+        result = db_manager.execute_query(sql, (oid, applicant_uid, respondent_uid))
+
+        print(f"SQL查询结果: {result}")
+
+        credit_changes = {
+            'applicant': None,
+            'respondent': None
+        }
+
+        if result:
+            for record in result:
+                print(f"处理记录: uid={record['uid']}, amount={record['amount']}, reason={record['reason']}")
+                if record['uid'] == applicant_uid:
+                    credit_changes['applicant'] = record
+                    print(f"分配给申请方: {record}")
+                elif record['uid'] == respondent_uid:
+                    credit_changes['respondent'] = record
+                    print(f"分配给被申请方: {record}")
+
+        print(f"最终信用分变动: {credit_changes}")
+        return credit_changes
+
+    except Exception as e:
+        print(f"获取仲裁信用分变动失败: {e}")
+        return {
+            'applicant': None,
+            'respondent': None
+        }

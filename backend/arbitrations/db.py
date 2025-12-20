@@ -168,6 +168,23 @@ def get_arbitration_by_id(aid: int) -> Optional[Dict[str, Any]]:
         """
 
         result = db.execute_query(sql, (aid,), fetch_one=True)
+
+        # 如果仲裁存在且已解决，获取信用分变动信息
+        if result and result.get('status') == 'resolved':
+            try:
+                from credits.db import get_credit_changes_by_arbitration
+                credit_changes = get_credit_changes_by_arbitration(
+                    oid=result['oid'],
+                    applicant_uid=result['applicant_uid'],
+                    respondent_uid=result['respondent_uid']
+                )
+                print(f"仲裁 {aid} 信用分变动查询结果: oid={result['oid']}, applicant={result['applicant_uid']}, respondent={result['respondent_uid']}")
+                print(f"信用分变动数据: {credit_changes}")
+                result['credit_changes'] = credit_changes
+            except Exception as e:
+                print(f"获取信用分变动失败: {e}")
+                result['credit_changes'] = {'applicant': None, 'respondent': None}
+
         return result
 
     except Exception as e:
@@ -274,7 +291,8 @@ def get_arbitrations_by_user(user_uid: int, role: str = 'all', limit: int = 10, 
 
 
 def resolve_arbitration(aid: int, admin_uid: int, decision: str,
-                        penalty_amount: float = 0.0, penalized_user_uid: int = None) -> bool:
+                        penalty_amount: float = 0.0, penalized_user_uid: int = None,
+                        applicant_credit_change: int = 0, respondent_credit_change: int = 0) -> bool:
     """
     解决仲裁
 
@@ -284,6 +302,8 @@ def resolve_arbitration(aid: int, admin_uid: int, decision: str,
         decision: 仲裁决定
         penalty_amount: 罚款金额
         penalized_user_uid: 被罚款的用户ID
+        applicant_credit_change: 申请方信用分变化（正数为奖励，负数为惩罚）
+        respondent_credit_change: 被申请方信用分变化（正数为奖励，负数为惩罚）
 
     Returns:
         是否解决成功
@@ -343,23 +363,6 @@ def resolve_arbitration(aid: int, admin_uid: int, decision: str,
                 user_sql = "UPDATE users SET coin = coin - %s WHERE uid = %s"
                 db.execute_update(user_sql, (penalty_amount, penalized_user_uid))
 
-                # 减少被罚方信用分
-                credit_sql = "UPDATE users SET credit_score = credit_score - %s WHERE uid = %s"
-                credit_deduction = int(penalty_amount / 10)  # 每10智享币扣1分信用分
-                db.execute_update(credit_sql, (credit_deduction, penalized_user_uid))
-
-                # 添加被罚方信用记录
-                # 先获取用户当前信用分
-                user_info = db.execute_query("SELECT credit_score FROM users WHERE uid = %s", (penalized_user_uid,), fetch_one=True)
-                before_score = user_info['credit_score'] if user_info else 100
-                after_score = before_score - credit_deduction
-
-                credit_record_sql = """
-                INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid, before_score, after_score, created_at)
-                VALUES (%s, 'penalty', %s, '仲裁罚款', %s, %s, %s, %s, NOW())
-                """
-                db.execute_update(credit_record_sql, (penalized_user_uid, -credit_deduction, arbitration['oid'], admin_uid, before_score, after_score))
-
                 # 给申请方100%补偿（全部罚款金额）
                 compensation_amount = penalty_amount  # 100%赔偿
                 applicant_uid = arbitration['applicant_uid']
@@ -368,49 +371,92 @@ def resolve_arbitration(aid: int, admin_uid: int, decision: str,
                 applicant_reward_sql = "UPDATE users SET coin = coin + %s WHERE uid = %s"
                 db.execute_update(applicant_reward_sql, (compensation_amount, applicant_uid))
 
-                # 取消申请方信用分补偿，只保留金钱补偿
-
-                # 管理员不从中扣流水，处理仲裁作为管理职责
-
-                print(f"用户 {penalized_user_uid} 被罚款 {penalty_amount} 智享币，扣除 {credit_deduction} 信用分")
+                print(f"用户 {penalized_user_uid} 被罚款 {penalty_amount} 智享币")
                 print(f"申请方 {applicant_uid} 获得补偿 {compensation_amount} 智享币")
-                print(f"管理员 {admin_uid} 处理仲裁完成（无报酬）")
 
-                # 更新订单的penalty_amount和final_total_amount
-                # 先获取订单信息和物主信息
-                order_sql = """
+            # 处理信用分变化（由管理员手动设置）
+            applicant_uid = arbitration['applicant_uid']
+            respondent_uid = arbitration['respondent_uid']
+
+            # 处理申请方信用分变化
+            if applicant_credit_change != 0:
+                applicant_info = db.execute_query("SELECT credit_score FROM users WHERE uid = %s", (applicant_uid,), fetch_one=True)
+                applicant_before_score = applicant_info['credit_score'] if applicant_info else 100
+                applicant_after_score = applicant_before_score + applicant_credit_change
+
+                # 更新用户信用分
+                db.execute_update("UPDATE users SET credit_score = credit_score + %s WHERE uid = %s", (applicant_credit_change, applicant_uid))
+
+                # 添加信用记录
+                credit_type = 'reward' if applicant_credit_change > 0 else 'penalty'
+                credit_reason = '仲裁胜诉奖励' if applicant_credit_change > 0 else '仲裁败诉惩罚'
+
+                applicant_credit_sql = """
+                INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid, before_score, after_score, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                """
+                db.execute_update(applicant_credit_sql, (applicant_uid, credit_type, applicant_credit_change, credit_reason, arbitration['oid'], admin_uid, applicant_before_score, applicant_after_score))
+
+                print(f"申请方 {applicant_uid} 信用分变化: {applicant_credit_change:+d} ({credit_reason})")
+
+            # 处理被申请方信用分变化
+            if respondent_credit_change != 0:
+                respondent_info = db.execute_query("SELECT credit_score FROM users WHERE uid = %s", (respondent_uid,), fetch_one=True)
+                respondent_before_score = respondent_info['credit_score'] if respondent_info else 100
+                respondent_after_score = respondent_before_score + respondent_credit_change
+
+                # 更新用户信用分
+                db.execute_update("UPDATE users SET credit_score = credit_score + %s WHERE uid = %s", (respondent_credit_change, respondent_uid))
+
+                # 添加信用记录
+                credit_type = 'reward' if respondent_credit_change > 0 else 'penalty'
+                credit_reason = '仲裁胜诉奖励' if respondent_credit_change > 0 else '仲裁败诉惩罚'
+
+                respondent_credit_sql = """
+                INSERT INTO credit_logs (uid, type, amount, reason, related_oid, admin_uid, before_score, after_score, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                """
+                db.execute_update(respondent_credit_sql, (respondent_uid, credit_type, respondent_credit_change, credit_reason, arbitration['oid'], admin_uid, respondent_before_score, respondent_after_score))
+
+                print(f"被申请方 {respondent_uid} 信用分变化: {respondent_credit_change:+d} ({credit_reason})")
+
+            print(f"管理员 {admin_uid} 处理仲裁完成（无报酬）")
+
+            # 更新订单的penalty_amount和final_total_amount
+            # 先获取订单信息和物主信息
+            order_sql = """
                 SELECT o.total_rent, o.renter_uid, i.owner_uid
                 FROM orders o
                 LEFT JOIN items i ON o.iid = i.iid
                 WHERE o.oid = %s
                 """
-                order_info = db.execute_query(order_sql, (arbitration['oid'],), fetch_one=True)
+            order_info = db.execute_query(order_sql, (arbitration['oid'],), fetch_one=True)
 
-                if order_info:
-                    # 确定被罚方角色
-                    # 将总租金转换为float类型进行计算
-                    total_rent = float(order_info['total_rent'])
+            if order_info:
+                # 确定被罚方角色
+                # 将总租金转换为float类型进行计算
+                total_rent = float(order_info['total_rent'])
 
-                    if penalized_user_uid == order_info['owner_uid']:
-                        # 被罚方是物主，从租金中扣除罚款
-                        final_total = total_rent - penalty_amount
-                        penalty_description = "物主罚款，从租金中扣除"
-                    else:
-                        # 被罚方是租赁方，在租金基础上加上罚款
-                        final_total = total_rent + penalty_amount
-                        penalty_description = "租赁方罚款，增加额外费用"
+                if penalized_user_uid == order_info['owner_uid']:
+                    # 被罚方是物主，从租金中扣除罚款
+                    final_total = total_rent - penalty_amount
+                    penalty_description = "物主罚款，从租金中扣除"
+                else:
+                    # 被罚方是租赁方，在租金基础上加上罚款
+                    final_total = total_rent + penalty_amount
+                    penalty_description = "租赁方罚款，增加额外费用"
 
-                    # 更新订单表
-                    update_order_sql = """
+                # 更新订单表
+                update_order_sql = """
                     UPDATE orders
                     SET penalty_amount = %s,
                         final_total_amount = %s,
                         updated_at = NOW()
-                    WHERE oid = %s
-                    """
-                    db.execute_update(update_order_sql, (penalty_amount, final_total, arbitration['oid']))
+                WHERE oid = %s
+                """
+                db.execute_update(update_order_sql, (penalty_amount, final_total, arbitration['oid']))
 
-                    print(f"订单 {arbitration['oid']} 更新：penalty_amount={penalty_amount}, final_total_amount={final_total} ({penalty_description})")
+                print(f"订单 {arbitration['oid']} 更新：penalty_amount={penalty_amount}, final_total_amount={final_total} ({penalty_description})")
 
             # 订单状态保持为dispute，不进行状态变更
             logger.info(f"仲裁已解决，订单 {arbitration['oid']} 状态保持为dispute")

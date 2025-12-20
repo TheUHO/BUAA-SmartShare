@@ -90,11 +90,12 @@ graph TD
     E2[管理员]
 
     %% 处理过程
-    P1[订单进入dispute状态<br>（物品损坏/迟还等）]
-    P2[申请仲裁<br>（提交争议原因+证据）]
+    P1[申请仲裁<br>（提交争议原因+证据）]
+    P2[订单状态更新<br>（completed→dispute）]
     P3[处理仲裁<br>（审核证据+判定责任）]
-    P4[更新订单结算<br>（添加罚款金额）]
-    P5[更新信用记录<br>（扣减/奖励信用分）]
+    P4[设置信用分奖惩]
+    P5[更新订单结算<br>（添加罚款金额）]
+    P6[更新信用记录]
 
     %% 数据存储
     D1[orders<br>订单表]
@@ -103,33 +104,35 @@ graph TD
     D4[users<br>用户表]
 
     %% 数据流
-    D1 -->|1.订单异常触发| P1
-    P1 -->|2.更新订单状态（canceled/completed→dispute）| D1
+    E1 -->|1.争议原因+证据| P1
+    P1 -->|2.写入仲裁申请（pending状态）| D2
+    P1 -->|3.发送申请通知给对方| E1
+    P1 -->|4.触发状态更新| P2
+    P2 -->|5.更新订单状态（completed→dispute）| D1
 
-    E1 -->|3.争议原因+证据| P2
-    P2 -->|4.写入仲裁申请（pending状态）| D2
+    D2 -->|6.待处理仲裁列表| E2
+    E2 -->|7.仲裁决定+罚款金额| P3
+    P3 -->|8.设置双方信用分变化| P4
 
-    D2 -->|5.待处理仲裁列表| E2
-    E2 -->|6.仲裁决定+罚款金额| P3
-    P3 -->|7.更新仲裁状态（pending→resolved）| D2
+    P4 -->|9.信用分变化数据| P6
+    P6 -->|10.写入信用变动记录| D3
+    D3 -->|11.更新用户credit_score| D4
 
-    P3 -->|8.罚款数据| P4
-    P4 -->|9.更新订单final_total_amount/penalty_amount| D1
+    P3 -->|12.罚款数据| P5
+    P5 -->|13.更新订单final_total_amount/penalty_amount| D1
 
-    P3 -->|10.信用变动数据（类型/金额）| P5
-    P5 -->|11.写入信用变动记录| D3
-    D3 -->|12.更新用户credit_score| D4
+    P3 -->|14.更新仲裁状态（pending→resolved）| D2
 
     %% 反馈数据流
-    P4 -->|13.订单结算结果| E1
-    P5 -->|14.信用变动通知| E1
+    P3 -->|15.发送结果通知给双方| E1
+    P5 -->|16.订单结算结果| E1
 
     %% 样式优化
     classDef external fill:#e6f7ff,stroke:#1890ff,stroke-width:2px;
     classDef process fill:#f0f9ff,stroke:#2f54eb,stroke-width:2px;
     classDef store fill:#fff2e8,stroke:#fa8c16,stroke-width:2px;
     class E1,E2 external;
-    class P1,P2,P3,P4,P5 process;
+    class P1,P2,P3,P4,P5,P6 process;
     class D1,D2,D3,D4 store;
 ```
 4. 用户管理数据流图

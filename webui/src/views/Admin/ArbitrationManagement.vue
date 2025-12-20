@@ -108,7 +108,7 @@
         ref="arbitrationFormRef"
         :model="arbitrationForm"
         :rules="rules"
-        label-width="100px"
+        label-width="140px"
       >
         <el-form-item label="处理结果" prop="decision">
           <el-input
@@ -149,7 +149,42 @@
               <el-tag size="small" type="warning">默认被申请人</el-tag>
             </div>
           </el-form-item>
-        </template>
+              </template>
+
+        <!-- 信用分设置 -->
+        <el-divider content-position="left">信用分调整</el-divider>
+
+        <el-form-item label="申请方信用分变化">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <el-input-number
+              v-model="arbitrationForm.applicant_credit_change"
+              :min="-50"
+              :max="50"
+              placeholder="正数为奖励，负数为惩罚"
+              style="width: 240px"
+            />
+            <span style="color: #606266;">分</span>
+            <span class="credit-hint" style="color: #909399; font-size: 12px; flex: 1; min-width: 200px;">
+              {{ currentArbitration?.applicant_name || `用户 ID: ${currentArbitration?.applicant_uid}` }}
+            </span>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="被申请方信用分变化">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <el-input-number
+              v-model="arbitrationForm.respondent_credit_change"
+              :min="-50"
+              :max="50"
+              placeholder="正数为奖励，负数为惩罚"
+              style="width: 240px"
+            />
+            <span style="color: #606266;">分</span>
+            <span class="credit-hint" style="color: #909399; font-size: 12px; flex: 1; min-width: 200px;">
+              {{ currentArbitration?.respondent_name || `用户 ID: ${currentArbitration?.respondent_uid}` }}
+            </span>
+          </div>
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -274,6 +309,32 @@
                 被罚方: {{ getPenalizedUserInfo() }}
               </div>
             </div>
+
+            <!-- 信用分变动 -->
+            <div v-if="currentArbitration.credit_changes" class="credit-changes">
+              <div class="credit-change-item" v-if="currentArbitration.credit_changes.applicant">
+                <span class="user-label">申请方信用分:</span>
+                <span class="credit-change" :class="getCreditChangeClass(currentArbitration.credit_changes.applicant.amount)">
+                  {{ currentArbitration.credit_changes.applicant.amount > 0 ? '+' : '' }}{{ currentArbitration.credit_changes.applicant.amount }} 分
+                </span>
+                <span class="score-info">
+                  ({{ currentArbitration.credit_changes.applicant.before_score }} → {{ currentArbitration.credit_changes.applicant.after_score }})
+                </span>
+              </div>
+              <div class="credit-change-item" v-if="currentArbitration.credit_changes.respondent">
+                <span class="user-label">被申请方信用分:</span>
+                <span class="credit-change" :class="getCreditChangeClass(currentArbitration.credit_changes.respondent.amount)">
+                  {{ currentArbitration.credit_changes.respondent.amount > 0 ? '+' : '' }}{{ currentArbitration.credit_changes.respondent.amount }} 分
+                </span>
+                <span class="score-info">
+                  ({{ currentArbitration.credit_changes.respondent.before_score }} → {{ currentArbitration.credit_changes.respondent.after_score }})
+                </span>
+              </div>
+              <!-- 调试信息 -->
+              <div v-if="!currentArbitration.credit_changes.applicant && !currentArbitration.credit_changes.respondent" style="color: #999; font-size: 12px; margin-top: 8px;">
+                暂无信用分变动记录
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -322,7 +383,9 @@ const arbitrationForm = reactive({
   decision: '',
   hasPenalty: false,
   penalty_amount: 0,
-  penalized_user_uid: null
+  penalized_user_uid: null,
+  applicant_credit_change: 0,
+  respondent_credit_change: 0
 })
 
 // 表单验证规则
@@ -426,6 +489,9 @@ const handleArbitrate = (arbitration) => {
   arbitrationForm.penalty_amount = 0
   // 默认被罚方为被申请人（respondent_uid）
   arbitrationForm.penalized_user_uid = arbitration.respondent_uid
+  // 重置信用分变化
+  arbitrationForm.applicant_credit_change = 0
+  arbitrationForm.respondent_credit_change = 0
   arbitrationDialogVisible.value = true
 }
 
@@ -444,7 +510,10 @@ const submitArbitration = async () => {
       ...(arbitrationForm.hasPenalty && {
         penalty_amount: arbitrationForm.penalty_amount,
         penalized_user_uid: arbitrationForm.penalized_user_uid
-      })
+      }),
+      // 添加信用分变化
+      applicant_credit_change: arbitrationForm.applicant_credit_change,
+      respondent_credit_change: arbitrationForm.respondent_credit_change
     }
 
     const response = await arbitrationApi.resolveArbitration(currentArbitration.value.aid, data)
@@ -470,9 +539,21 @@ const viewOrderDetails = (oid) => {
   router.push(`/orders/${oid}`)
 }
 
-const viewArbitrationDetails = (arbitration) => {
-  currentArbitration.value = arbitration
-  detailDialogVisible.value = true
+const viewArbitrationDetails = async (arbitration) => {
+  try {
+    // 调用API获取完整的仲裁详情（包括信用分变动）
+    const response = await arbitrationApi.getArbitrationById(arbitration.aid)
+
+    if (response.status === 'success') {
+      currentArbitration.value = response.data
+      detailDialogVisible.value = true
+    } else {
+      ElMessage.error(response.message || '获取仲裁详情失败')
+    }
+  } catch (error) {
+    console.error('获取仲裁详情失败:', error)
+    ElMessage.error('获取仲裁详情失败')
+  }
 }
 
 const getPenalizedUserInfo = () => {
@@ -483,6 +564,13 @@ const getPenalizedUserInfo = () => {
   const respondentId = currentArbitration.value.respondent_uid
 
   return respondentName ? `${respondentName} (ID: ${respondentId})` : `用户 ID: ${respondentId}`
+}
+
+// 获取信用分变化的样式类
+const getCreditChangeClass = (amount) => {
+  if (amount > 0) return 'credit-positive'
+  if (amount < 0) return 'credit-negative'
+  return 'credit-neutral'
 }
 
 // 页面加载时获取数据
@@ -884,6 +972,55 @@ onMounted(() => {
 
 .penalty-user {
   color: #f56c6c;
+}
+
+/* 信用分变动样式 */
+.credit-changes {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f9f9f9;
+  border-radius: 4px;
+  border-left: 4px solid #409eff;
+}
+
+.credit-change-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.credit-change-item:last-child {
+  margin-bottom: 0;
+}
+
+.user-label {
+  color: #606266;
+  font-weight: 500;
+  min-width: 100px;
+}
+
+.credit-change {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.credit-positive {
+  color: #67c23a;
+}
+
+.credit-negative {
+  color: #f56c6c;
+}
+
+.credit-neutral {
+  color: #909399;
+}
+
+.score-info {
+  color: #909399;
+  font-size: 12px;
 }
 
 @media (max-width: 768px) {
