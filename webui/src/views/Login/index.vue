@@ -1,5 +1,11 @@
 <template>
   <div class="login-page">
+    <div class="bg-blobs" aria-hidden="true">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+      </div>
+
     <div class="login-container">
       <div class="login-header">
         <div class="logo">
@@ -365,23 +371,78 @@ const loginWithQQ = () => {
 </script>
 
 <style scoped>
+/* 设计基准色与背景 */
 .login-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #f4f6ff;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 32px 20px;
+  position: relative;
+  overflow: hidden;
 }
 
+/* 背景发光 blob 容器（仅视觉效果，禁用交互） */
+.bg-blobs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate3d(0,0,0);
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+}
+
+/* Blob 1: 左上，北航蓝，低不透明度，大模糊 */
+.blob-1 {
+  width: 520px;
+  height: 520px;
+  left: -8%;
+  top: -6%;
+  background: rgba(0, 91, 172, 0.12); /* #005BAC 12% */
+  filter: blur(100px);
+  animation: blob-breathe-1 14s ease-in-out infinite;
+}
+
+/* Blob 2: 右下，浅青，稍高不透明度，更大模糊 */
+.blob-2 {
+  width: 620px;
+  height: 620px;
+  right: -10%;
+  bottom: -8%;
+  background: rgba(79, 172, 254, 0.15); /* #4FACFE 15% */
+  filter: blur(120px);
+  animation: blob-breathe-2 16s ease-in-out infinite;
+}
+
+/* Blob 3: 中央偏右，补光层，超低不透明度，增加层次 */
+.blob-3 {
+  width: 420px;
+  height: 420px;
+  right: 10%;
+  top: 20%;
+  background: rgba(139, 209, 255, 0.06); /* 淡青 */
+  filter: blur(140px);
+  animation: blob-breathe-3 18s ease-in-out infinite;
+}
+
+/* 登录容器置于背景之上 */
 .login-container {
   width: 100%;
   max-width: 480px;
+  position: relative;
+  z-index: 2;
 }
 
 .login-header {
   text-align: center;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .logo {
@@ -389,7 +450,7 @@ const loginWithQQ = () => {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .logo img {
@@ -398,102 +459,106 @@ const loginWithQQ = () => {
 }
 
 .logo h1 {
-  color: white;
-  font-size: 2rem;
-  font-weight: bold;
+  color: #003B6B; /* 深北航蓝 */
+  font-size: 1.6rem;
+  font-weight: 700;
   margin: 0;
 }
 
 .subtitle {
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 1rem;
+  color: #657085;
+  font-size: 0.95rem;
   margin: 0;
 }
 
+/* 玻璃拟态登录卡片 */
 .login-card {
-  border-radius: 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  border: none;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.8) !important;
+  backdrop-filter: blur(20px) saturate(120%);
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border: 1px solid rgba(255,255,255,0.5) !important;
+  box-shadow: 0 12px 30px rgba(0,91,172,0.08), 0 4px 12px rgba(79,172,254,0.06);
   overflow: hidden;
 }
 
 .card-header {
   text-align: center;
-  padding: 8px 0;
+  padding: 6px 0 12px 0;
 }
 
 .card-header h2 {
-  color: #303133;
-  margin: 0 0 8px 0;
-  font-size: 1.5rem;
+  color: #0f1724;
+  margin: 0 0 6px 0;
+  font-size: 1.4rem;
   font-weight: 600;
 }
 
 .card-header p {
-  color: #909399;
+  color: #748096;
   margin: 0;
   font-size: 0.9rem;
 }
 
 .auth-form {
-  padding: 0 8px;
+  padding: 0 8px 8px 8px;
 }
 
 .auth-form .el-form-item {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .auth-form .el-form-item__label {
-  font-weight: 500;
-  color: #606266;
+  font-weight: 600;
+  color: #3b4a59;
 }
 
 .login-options {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .register-terms {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
   font-size: 14px;
-  color: #909399;
+  color: #748096;
 }
 
 .submit-section {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .submit-btn {
   width: 100%;
   height: 48px;
   font-size: 16px;
-  font-weight: 500;
-  border-radius: 8px;
+  font-weight: 600;
+  border-radius: 10px;
 }
 
 .mode-switch {
   text-align: center;
-  color: #909399;
+  color: #748096;
   font-size: 14px;
 }
 
 .social-login {
-  margin-top: 24px;
+  margin-top: 18px;
 }
 
 .divider-text {
-  color: #909399;
-  font-size: 14px;
-  padding: 0 16px;
-  background: white;
+  color: #98a3b3;
+  font-size: 13px;
+  padding: 0 12px;
+  background: transparent;
 }
 
 .social-buttons {
   display: flex;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: 12px;
 }
 
 .social-btn {
@@ -503,72 +568,50 @@ const loginWithQQ = () => {
   font-size: 14px;
 }
 
-.social-btn.wechat {
-  background: #07c160;
-  border-color: #07c160;
-  color: white;
-}
-
-.social-btn.wechat:hover {
-  background: #06ad56;
-  border-color: #06ad56;
-}
-
-.social-btn.qq {
-  background: #12b7f5;
-  border-color: #12b7f5;
-  color: white;
-}
-
-.social-btn.qq:hover {
-  background: #0ea5e9;
-  border-color: #0ea5e9;
-}
-
 .login-footer {
   text-align: center;
-  margin-top: 32px;
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 14px;
+  margin-top: 28px;
+  color: #7b8896;
+  font-size: 13px;
 }
 
 .footer-links {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   justify-content: center;
-  gap: 24px;
+  gap: 16px;
 }
 
 .footer-links .el-link {
-  color: rgba(255, 255, 255, 0.8);
+  color: #7b8896;
   text-decoration: none;
 }
 
-.footer-links .el-link:hover {
-  color: white;
+/* 轻微呼吸动画（位移与缩放） */
+@keyframes blob-breathe-1 {
+  0% { transform: translate3d(0,0,0) scale(1); }
+  50% { transform: translate3d(12px, -8px, 0) scale(1.02); }
+  100% { transform: translate3d(0,0,0) scale(1); }
 }
 
-/* 响应式设计 */
+@keyframes blob-breathe-2 {
+  0% { transform: translate3d(0,0,0) scale(1); }
+  50% { transform: translate3d(-18px, 10px, 0) scale(1.015); }
+  100% { transform: translate3d(0,0,0) scale(1); }
+}
+
+@keyframes blob-breathe-3 {
+  0% { transform: translate3d(0,0,0) scale(1); }
+  50% { transform: translate3d(-8px, -6px, 0) scale(1.01); }
+  100% { transform: translate3d(0,0,0) scale(1); }
+}
+
+/* 响应式优化 */
 @media (max-width: 640px) {
-  .login-page {
-    padding: 16px;
-  }
-
-  .login-container {
-    max-width: 100%;
-  }
-
-  .logo h1 {
-    font-size: 1.5rem;
-  }
-
-  .social-buttons {
-    flex-direction: column;
-  }
-
-  .footer-links {
-    flex-direction: column;
-    gap: 12px;
-  }
+  .login-page { padding: 18px; }
+  .blob-1, .blob-2, .blob-3 { display: none; }
+  .login-container { max-width: 100%; }
+  .logo h1 { font-size: 1.25rem; }
+  .card-header h2 { font-size: 1.2rem; }
 }
 </style>

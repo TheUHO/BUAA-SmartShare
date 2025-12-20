@@ -167,6 +167,28 @@ const routes = [
           requiresAdmin: true
         }
       }
+      ,{
+        path: '/admin/users',
+        name: 'AdminUsers',
+        component: () => import('@/views/Admin/UserManagement.vue'),
+        meta: {
+          title: '用户管理',
+          hidden: true,
+          requiresAuth: true,
+          requiresAdmin: true
+        }
+      },
+      {
+        path: '/admin/items',
+        name: 'AdminItems',
+        component: () => import('@/views/Admin/ItemManagement.vue'),
+        meta: {
+          title: '物品管理',
+          hidden: true,
+          requiresAuth: true,
+          requiresAdmin: true
+        }
+      }
     ]
   },
   {

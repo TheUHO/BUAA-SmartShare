@@ -220,6 +220,11 @@
               <el-form-item label="评分">
                 <el-rate v-model="reviewForm.rating" :max="5" allow-half />
               </el-form-item>
+
+              <el-form-item label="匿名">
+                <el-checkbox v-model="reviewForm.is_anonymous">匿名评价</el-checkbox>
+              </el-form-item>
+
               <el-form-item label="评论内容">
                 <el-input
                   v-model="reviewForm.comment"
@@ -256,9 +261,11 @@
                 class="review-item"
               >
                 <div class="review-header">
-                  <el-avatar :size="40" :src="review.reviewer_avatar" />
+                  <el-avatar :size="40" :src="review.is_anonymous ? null : review.reviewer_avatar">
+                    {{ review.is_anonymous ? '匿' : (review.reviewer_name?.charAt(0) || '用') }}
+                  </el-avatar>
                   <div class="review-meta">
-                    <span class="reviewer-name">{{ review.reviewer_name || '用户' }}</span>
+                    <span class="reviewer-name">{{ review.is_anonymous ? '匿名用户' : (review.reviewer_name || '用户') }}</span>
                     <el-rate v-model="review.rating" disabled size="small" />
                     <span class="review-date">{{ formatDate(review.created_at) }}</span>
                   </div>
@@ -311,7 +318,8 @@ const isFavorited = ref(false)
 // 评论表单
 const reviewForm = ref({
   rating: 5,
-  comment: ''
+  comment: '',
+  is_anonymous: false
 })
 
 // 租用表单
@@ -499,14 +507,14 @@ const submitReview = async () => {
       reviewee_uid: itemInfo.value.owner_uid,
       rating: reviewForm.value.rating,
       comment: reviewForm.value.comment,
-      is_anonymous: false
+      is_anonymous: !!reviewForm.value.is_anonymous
     }
 
     const response = await reviewApi.createReview(reviewData)
 
     if (response && response.status === 'success') {
       ElMessage.success('提交评价成功！')
-      reviewForm.value = { rating: 5, comment: '' }
+      reviewForm.value = { rating: 5, comment: '', is_anonymous: false }
       showReviewForm.value = false
       // Reload reviews
       loadReviews(itemInfo.value.iid)

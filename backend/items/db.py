@@ -201,6 +201,73 @@ def list_items(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None,
         return []
 
 
+def count_items(filters: Dict[str, Any] = None) -> int:
+    """
+    获取物品总数
+
+    Args:
+        filters: 过滤条件字典
+
+    Returns:
+        物品总数
+    """
+    try:
+        # 构建WHERE条件
+        where_conditions = []
+        params = []
+
+        if filters:
+            if filters.get('cid'):
+                where_conditions.append("cid = %s")
+                params.append(filters['cid'])
+
+            if filters.get('campus'):
+                where_conditions.append("campus = %s")
+                params.append(filters['campus'])
+
+            if filters.get('status'):
+                where_conditions.append("status = %s")
+                params.append(filters['status'])
+
+            if filters.get('owner_uid'):
+                where_conditions.append("owner_uid = %s")
+                params.append(filters['owner_uid'])
+
+            if filters.get('min_rent'):
+                where_conditions.append("daily_rent >= %s")
+                params.append(filters['min_rent'])
+
+            if filters.get('max_rent'):
+                where_conditions.append("daily_rent <= %s")
+                params.append(filters['max_rent'])
+
+            if filters.get('search'):
+                where_conditions.append("(title LIKE %s OR description LIKE %s)")
+                search_pattern = f"%{filters['search']}%"
+                params.extend([search_pattern, search_pattern])
+
+        where_clause = ""
+        if where_conditions:
+            where_clause = "WHERE " + " AND ".join(where_conditions)
+
+        # 默认排除被标记为 removed 的物品
+        if not filters or 'status' not in (filters or {}):
+            if where_clause:
+                where_clause += " AND status != 'removed'"
+            else:
+                where_clause = "WHERE status != 'removed'"
+
+        sql = f"SELECT COUNT(*) as total FROM items {where_clause}"
+        result = db_manager.execute_query(sql, params, fetch_one=True)
+
+        return result['total'] if result else 0
+
+    except Exception as e:
+        print(f"获取物品总数失败: {e}")
+        return 0
+        return []
+
+
 def update_item(iid: int, updates: Dict[str, Any]) -> bool:
     """
     更新物品信息
@@ -342,7 +409,7 @@ def get_items_by_category(cid: int, limit: int = 20, offset: int = 0) -> List[Di
     return list_items(limit=limit, offset=offset, filters={'cid': cid, 'status': 'available'})
 
 
-def get_items_by_owner(owner_uid: int, limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:
+def get_items_by_owner(owner_uid: int, limit: int = 20, offset: int = 0, status: str = None) -> List[Dict[str, Any]]:
     """
     根据所有者获取物品列表
 
@@ -350,11 +417,15 @@ def get_items_by_owner(owner_uid: int, limit: int = 20, offset: int = 0) -> List
         owner_uid: 所有者用户ID
         limit: 限制条数
         offset: 偏移量
+        status: 状态过滤
 
     Returns:
         物品列表
     """
-    return list_items(limit=limit, offset=offset, filters={'owner_uid': owner_uid})
+    filters = {'owner_uid': owner_uid}
+    if status and status != 'all':
+        filters['status'] = status
+    return list_items(limit=limit, offset=offset, filters=filters)
 
 
 # ==========================================
@@ -530,3 +601,22 @@ def get_user_favorites(uid: int, limit: int = 50, offset: int = 0) -> List[Dict[
     except Exception as e:
         print(f"获取收藏列表失败: {e}")
         return []
+
+
+def count_user_favorites(uid: int) -> int:
+    """
+    获取用户的收藏总数
+    """
+    try:
+        sql = "SELECT favorites FROM users WHERE uid = %s LIMIT 1"
+        res = db_manager.execute_query(sql, (uid,))
+        if res and len(res) > 0 and res[0].get('favorites'):
+            try:
+                favs = json.loads(res[0].get('favorites'))
+                return len(favs)
+            except Exception:
+                return 0
+        return 0
+    except Exception as e:
+        print(f"Error counting user favorites: {e}")
+        return 0

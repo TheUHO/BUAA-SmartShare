@@ -46,6 +46,18 @@
                 </div>
               </div>
             </el-checkbox-group>
+
+            <!-- 分页 -->
+            <div class="pagination-container" style="margin-top: 20px; display: flex; justify-content: center;">
+              <el-pagination
+                v-model:current-page="requestsPage"
+                v-model:page-size="requestsPageSize"
+                :total="requestsTotal"
+                layout="total, prev, pager, next"
+                background
+                @current-change="handleRequestsPageChange"
+              />
+            </div>
           </div>
         </el-card>
       </div>
@@ -54,31 +66,11 @@
       <div v-else-if="currentTab === 'my-leases'">
         <!-- 订单状态标签 -->
         <el-tabs v-model="leasesTab" class="orders-tabs">
-          <el-tab-pane label="全部订单" name="all">
-            <span slot="label">
-              全部 <el-badge :value="myLeaseOrders.length" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="已确认" name="confirmed">
-            <span slot="label">
-              已确认 <el-badge :value="confirmedLeases.length" type="primary" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="进行中" name="active">
-            <span slot="label">
-              进行中 <el-badge :value="activeLeases.length" type="warning" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="已完成" name="completed">
-            <span slot="label">
-              已完成 <el-badge :value="completedLeases.length" type="success" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="已取消" name="cancelled">
-            <span slot="label">
-              已取消 <el-badge :value="cancelledLeases.length" type="info" class="tab-badge" />
-            </span>
-          </el-tab-pane>
+          <el-tab-pane label="全部订单" name="all"></el-tab-pane>
+          <el-tab-pane label="已确认" name="confirmed"></el-tab-pane>
+          <el-tab-pane label="进行中" name="active"></el-tab-pane>
+          <el-tab-pane label="已完成" name="completed"></el-tab-pane>
+          <el-tab-pane label="已取消" name="cancelled"></el-tab-pane>
         </el-tabs>
 
         <!-- 订单列表 -->
@@ -149,6 +141,18 @@
             description="暂无订单"
             :image-size="120"
           />
+
+          <!-- 分页 -->
+          <div v-if="leasesTotal > 0" class="pagination-container" style="margin-top: 20px; display: flex; justify-content: center;">
+            <el-pagination
+              v-model:current-page="leasesPage"
+              v-model:page-size="leasesPageSize"
+              :total="leasesTotal"
+              layout="total, prev, pager, next"
+              background
+              @current-change="handleLeasesPageChange"
+            />
+          </div>
         </div>
       </div>
 
@@ -156,31 +160,11 @@
       <div v-else-if="currentTab === 'my-rentals'">
         <!-- 订单状态标签 -->
         <el-tabs v-model="ordersTab" class="orders-tabs">
-          <el-tab-pane label="全部订单" name="all">
-            <span slot="label">
-              全部 <el-badge :value="myRentalOrders.length" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="待支付" name="pending">
-            <span slot="label">
-              待支付 <el-badge :value="pendingOrders.length" type="danger" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="进行中" name="active">
-            <span slot="label">
-              进行中 <el-badge :value="activeOrders.length" type="warning" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="已完成" name="completed">
-            <span slot="label">
-              已完成 <el-badge :value="completedOrders.length" type="success" class="tab-badge" />
-            </span>
-          </el-tab-pane>
-          <el-tab-pane label="已取消" name="cancelled">
-            <span slot="label">
-              已取消 <el-badge :value="cancelledOrders.length" type="info" class="tab-badge" />
-            </span>
-          </el-tab-pane>
+          <el-tab-pane label="全部订单" name="all"></el-tab-pane>
+          <el-tab-pane label="待支付" name="pending"></el-tab-pane>
+          <el-tab-pane label="进行中" name="active"></el-tab-pane>
+          <el-tab-pane label="已完成" name="completed"></el-tab-pane>
+          <el-tab-pane label="已取消" name="cancelled"></el-tab-pane>
         </el-tabs>
 
         <!-- 订单列表 -->
@@ -303,6 +287,18 @@
           >
             <el-button type="primary" @click="goToItems">去租赁物品</el-button>
           </el-empty>
+
+          <!-- 分页 -->
+          <div v-if="rentalsTotal > 0" class="pagination-container" style="margin-top: 20px; display: flex; justify-content: center;">
+            <el-pagination
+              v-model:current-page="rentalsPage"
+              v-model:page-size="rentalsPageSize"
+              :total="rentalsTotal"
+              layout="total, prev, pager, next"
+              background
+              @current-change="handleRentalsPageChange"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -416,6 +412,19 @@ const ownerSelectAll = ref(false)
 const loadingOrders = ref(false)
 const ordersTab = ref('all')
 const leasesTab = ref('all')
+
+// 分页相关
+const rentalsPage = ref(1)
+const rentalsTotal = ref(0)
+const rentalsPageSize = ref(10)
+
+const leasesPage = ref(1)
+const leasesTotal = ref(0)
+const leasesPageSize = ref(10)
+
+const requestsPage = ref(1)
+const requestsTotal = ref(0)
+const requestsPageSize = ref(10)
 
 // 仲裁相关数据
 const arbitrationDialogVisible = ref(false)
@@ -564,24 +573,111 @@ const getOrderItemImage = (order) => {
 
 // Business logic functions
 const loadMyOrders = async () => {
+  if (currentTab.value === 'rental-requests') {
+    await loadRequests()
+  } else if (currentTab.value === 'my-leases') {
+    await loadLeases()
+  } else {
+    await loadRentals()
+  }
+}
+
+const loadRentals = async () => {
   try {
     if (!userStore.userInfo?.uid) return
-
     loadingOrders.value = true
-    const renterResp = await orderApi.getUserOrders(userStore.userInfo.uid, { role: 'renter' })
-    const renterOrders = (renterResp && renterResp.data) ? renterResp.data : []
-    const ownerResp = await orderApi.getUserOrders(userStore.userInfo.uid, { role: 'owner' })
-    const ownerOrders = (ownerResp && ownerResp.data) ? ownerResp.data : []
-
-    myOrders.value = ownerOrders.concat(renterOrders)
+    const params = {
+      role: 'renter',
+      limit: rentalsPageSize.value,
+      offset: (rentalsPage.value - 1) * rentalsPageSize.value
+    }
+    if (ordersTab.value !== 'all') {
+      params.status = ordersTab.value
+    }
+    const resp = await orderApi.getUserOrders(userStore.userInfo.uid, params)
+    myOrders.value = resp.data || []
+    rentalsTotal.value = resp.total || 0
   } catch (error) {
-    console.error('加载我的订单失败:', error)
+    console.error('加载租赁订单失败:', error)
     ElMessage.error('加载订单数据失败')
-    myOrders.value = []
   } finally {
     loadingOrders.value = false
   }
 }
+
+const loadLeases = async () => {
+  try {
+    if (!userStore.userInfo?.uid) return
+    loadingOrders.value = true
+    const params = {
+      role: 'owner',
+      limit: leasesPageSize.value,
+      offset: (leasesPage.value - 1) * leasesPageSize.value
+    }
+    if (leasesTab.value !== 'all') {
+      params.status = leasesTab.value
+    }
+    const resp = await orderApi.getUserOrders(userStore.userInfo.uid, params)
+    myOrders.value = resp.data || []
+    leasesTotal.value = resp.total || 0
+  } catch (error) {
+    console.error('加载出租订单失败:', error)
+    ElMessage.error('加载订单数据失败')
+  } finally {
+    loadingOrders.value = false
+  }
+}
+
+const loadRequests = async () => {
+  try {
+    if (!userStore.userInfo?.uid) return
+    loadingOrders.value = true
+    const params = {
+      role: 'owner',
+      status: 'pending',
+      limit: requestsPageSize.value,
+      offset: (requestsPage.value - 1) * requestsPageSize.value
+    }
+    const resp = await orderApi.getUserOrders(userStore.userInfo.uid, params)
+    myOrders.value = resp.data || []
+    requestsTotal.value = resp.total || 0
+  } catch (error) {
+    console.error('加载申请失败:', error)
+    ElMessage.error('加载订单数据失败')
+  } finally {
+    loadingOrders.value = false
+  }
+}
+
+const handleRentalsPageChange = (page) => {
+  rentalsPage.value = page
+  loadRentals()
+}
+
+const handleLeasesPageChange = (page) => {
+  leasesPage.value = page
+  loadLeases()
+}
+
+const handleRequestsPageChange = (page) => {
+  requestsPage.value = page
+  loadRequests()
+}
+
+// 监听标签切换
+watch(ordersTab, () => {
+  rentalsPage.value = 1
+  loadRentals()
+})
+
+watch(leasesTab, () => {
+  leasesPage.value = 1
+  loadLeases()
+})
+
+watch(currentTab, () => {
+  loadMyOrders()
+})
 
 const confirmOrder = async (order) => {
   try {
@@ -849,13 +945,28 @@ const reviewOrder = async (order) => {
       return
     }
 
+    // Let user choose whether to submit anonymously
+    let isAnonymous = false
+    try {
+      await ElMessageBox.confirm('是否以匿名身份提交该评价？', '匿名评价选择', {
+        confirmButtonText: '匿名提交',
+        cancelButtonText: '公开提交',
+        type: 'info'
+      })
+      isAnonymous = true
+    } catch (e) {
+      // If user clicked "公开提交" or closed the dialog, treat as non-anonymous
+      if (e !== 'cancel') throw e
+      isAnonymous = false
+    }
+
     const reviewData = {
       oid: order.oid,
       reviewer_uid: userStore.userInfo.uid,
       reviewee_uid: reviewee_uid,
       rating: rating,
       comment: comment,
-      is_anonymous: false
+      is_anonymous: !!isAnonymous
     }
 
     console.log('提交评价数据:', reviewData)

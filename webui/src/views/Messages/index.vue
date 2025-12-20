@@ -205,8 +205,8 @@
         <div v-loading="loadingQuickList">
           <el-tabs v-model="activeQuickTab">
             <el-tab-pane label="最近浏览的物品" name="items">
-              <el-row :gutter="12">
-                <el-col v-for="item in recentItems" :key="item.iid" :span="6">
+              <el-row :gutter="20">
+                <el-col v-for="item in recentItems" :key="item.iid" :span="6" style="margin-bottom: 20px;">
                   <el-card :body-style="{ padding: '8px' }">
                     <div style="height:110px;overflow:hidden;display:flex;align-items:center;justify-content:center">
                       <img :src="item.image_urls?.[0] || item.image_url || ''" style="width:100%;height:100%;object-fit:cover" />
@@ -226,8 +226,8 @@
             </el-tab-pane>
 
             <el-tab-pane label="相关订单" name="orders">
-              <el-row :gutter="12">
-                <el-col v-for="o in relatedOrders" :key="o.oid" :span="12">
+              <el-row :gutter="20">
+                <el-col v-for="o in relatedOrders" :key="o.oid" :span="12" style="margin-bottom: 16px;">
                   <el-card>
                     <div style="display:flex;justify-content:space-between;align-items:center">
                       <div>

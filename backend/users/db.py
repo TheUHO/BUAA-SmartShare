@@ -34,6 +34,14 @@ def list_users(limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
     return res if res else []
 
 
+def count_users() -> int:
+    """获取用户总数"""
+    db = get_db_manager()
+    sql = "SELECT COUNT(*) as total FROM users"
+    res = db.execute_query(sql, fetch_one=True)
+    return res['total'] if res else 0
+
+
 def update_user(uid: int, updates: Dict[str, Any]) -> bool:
     """更新用户字段，updates为字段->值的字典"""
     if not updates:
@@ -54,9 +62,9 @@ def update_user(uid: int, updates: Dict[str, Any]) -> bool:
         # 先检查用户是否存在，以便在更新0行时判断是值未变还是用户不存在
         check_sql = "SELECT uid FROM users WHERE uid = %s"
         existing = db.execute_query(check_sql, (uid,))
-        
+
         result = db.execute_update(sql, tuple(params))
-        
+
         # execute_update 返回受影响的行数
         # 如果是0，可能是新值和旧值相同，只要用户存在就返回True
         if result == 0:

@@ -45,11 +45,12 @@ def list_credit_logs(request):
 
         # 获取信用记录列表
         logs = db.list_credit_logs(limit=limit, offset=offset, filters=filters)
+        total = db.count_credit_logs(filters=filters)
 
         return JsonResponse({
             'status': 'success',
             'data': logs,
-            'count': len(logs)
+            'total': total
         })
 
     except Exception as e:
@@ -205,6 +206,7 @@ def list_transactions(request):
             filters['related_oid'] = int(request.GET.get('related_oid'))
 
         tx_list = db.list_transactions(limit=limit, offset=offset, filters=filters)
+        total = db.count_transactions(filters=filters)
         summary = db.transactions_summary(uid=uid)
 
         page_income = sum([float(t.get('amount') or 0) for t in tx_list if t.get('type') == 'income'])
@@ -213,6 +215,7 @@ def list_transactions(request):
         return JsonResponse({
             'status': 'success',
             'data': tx_list,
+            'total': total,
             'summary': {
                 'page_income': page_income,
                 'page_expense': page_expense,

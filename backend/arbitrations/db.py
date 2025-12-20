@@ -241,6 +241,26 @@ def get_arbitrations_by_admin(admin_uid: int, status: str = None, limit: int = 2
         return []
 
 
+def count_arbitrations(status: str = None) -> int:
+    """
+    获取仲裁总数
+    """
+    try:
+        db = get_db_manager()
+        where_clause = ""
+        params = []
+        if status:
+            where_clause = " WHERE status = %s"
+            params.append(status)
+
+        sql = f"SELECT COUNT(*) as count FROM arbitrations {where_clause}"
+        result = db.execute_query(sql, tuple(params), fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        print(f"获取仲裁总数失败: {e}")
+        return 0
+
+
 def get_arbitrations_by_user(user_uid: int, role: str = 'all', limit: int = 10, offset: int = 0) -> List[Dict[str, Any]]:
     """
     获取用户相关的仲裁列表
@@ -288,6 +308,30 @@ def get_arbitrations_by_user(user_uid: int, role: str = 'all', limit: int = 10, 
     except Exception as e:
         print(f"获取用户仲裁列表失败: {e}")
         return []
+
+
+def count_user_arbitrations(user_uid: int, role: str = 'all') -> int:
+    """
+    获取用户相关的仲裁总数
+    """
+    try:
+        db = get_db_manager()
+        if role == 'applicant':
+            where_clause = "WHERE applicant_uid = %s"
+            params = [user_uid]
+        elif role == 'respondent':
+            where_clause = "WHERE respondent_uid = %s"
+            params = [user_uid]
+        else:  # all
+            where_clause = "WHERE applicant_uid = %s OR respondent_uid = %s"
+            params = [user_uid, user_uid]
+
+        sql = f"SELECT COUNT(*) as count FROM arbitrations {where_clause}"
+        result = db.execute_query(sql, tuple(params), fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        print(f"获取用户仲裁总数失败: {e}")
+        return 0
 
 
 def resolve_arbitration(aid: int, admin_uid: int, decision: str,

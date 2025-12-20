@@ -254,7 +254,7 @@
         :current-page="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
-        :page-sizes="[12, 24, 48]"
+        :page-sizes="[10, 20, 40, 80]"
         layout="total, sizes, prev, pager, next, jumper"
         @current-change="handlePageChange"
         @size-change="handlePageSizeChange"
@@ -300,7 +300,7 @@ const searchParams = ref({
 // 分页信息
 const pagination = ref({
   current: 1,
-  pageSize: 12,
+  pageSize: 10,
   total: 0
 })
 

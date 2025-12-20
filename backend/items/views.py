@@ -79,12 +79,16 @@ def list_items(request):
         items = db.list_items(limit=limit, offset=offset, filters=filters,
                               sort_by=sort_by, sort_order=sort_order)
 
+        # 获取总数
+        total = db.count_items(filters=filters)
+
         # 序列化数据
         serialized_items = serialize_item_data(items)
 
         return JsonResponse({
             'status': 'success',
             'data': serialized_items,
+            'total': total,
             'count': len(serialized_items)
         })
 
@@ -188,6 +192,8 @@ def create_item(request):
 
 @csrf_exempt
 @require_http_methods(["PUT"])
+@csrf_exempt
+@require_http_methods(["PUT", "POST"])
 def update_item(request, iid):
     """更新物品信息"""
     try:
@@ -330,13 +336,15 @@ def get_items_by_owner(request, owner_uid):
         owner_uid = int(owner_uid)
         limit = int(request.GET.get('limit', 20))
         offset = int(request.GET.get('offset', 0))
+        status = request.GET.get('status')
 
-        items = db.get_items_by_owner(owner_uid, limit=limit, offset=offset)
+        items = db.get_items_by_owner(owner_uid, limit=limit, offset=offset, status=status)
+        total = db.count_items(filters={'owner_uid': owner_uid, 'status': status})
 
         return JsonResponse({
             'status': 'success',
             'data': items,
-            'count': len(items)
+            'total': total
         })
 
     except ValueError:
@@ -421,6 +429,7 @@ def get_favorites(request):
         offset = int(request.GET.get('offset', 0))
 
         favorites = db.get_user_favorites(user_uid, limit, offset)
+        total = db.count_user_favorites(user_uid)
 
         # 将后端字段映射为前端 Profile 页面期望的字段名
         serialized = []
@@ -446,7 +455,8 @@ def get_favorites(request):
 
         return JsonResponse({
             'status': 'success',
-            'data': serialized
+            'data': serialized,
+            'total': total
         })
     except ValueError:
         return JsonResponse({

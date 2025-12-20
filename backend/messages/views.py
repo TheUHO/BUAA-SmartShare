@@ -82,13 +82,14 @@ def get_conversation(request):
             }, status=400)
 
         messages = message_db.get_conversation(int(user1_uid), int(user2_uid), limit, offset)
+        total = message_db.count_conversation(int(user1_uid), int(user2_uid))
         serialized_messages = serialize_message_data(messages)
 
         return JsonResponse({
             'status': 'success',
             'data': {
                 'messages': serialized_messages,
-                'count': len(serialized_messages)
+                'total': total
             }
         })
 
@@ -373,6 +374,7 @@ def get_recent_messages(request):
     try:
         user_uid = request.GET.get('uid') or request.GET.get('user_uid')
         limit = int(request.GET.get('limit', 10))
+        offset = int(request.GET.get('offset', 0))
 
         if not user_uid:
             return JsonResponse({
@@ -383,7 +385,8 @@ def get_recent_messages(request):
         user_uid = int(user_uid)
 
         # 获取最近的消息（从消息表中获取与该用户相关的最近消息）
-        messages = message_db.get_recent_messages(user_uid, limit)
+        messages = message_db.get_recent_messages(user_uid, limit, offset)
+        total = message_db.count_recent_messages(user_uid)
 
         # 如果前端希望在查看最近消息时同时标记为已读，可以通过传入 mark_read=1
         mark_read_flag = request.GET.get('mark_read') or request.GET.get('mark_as_read')
@@ -395,7 +398,8 @@ def get_recent_messages(request):
 
         return JsonResponse({
             'status': 'success',
-            'data': serialize_message_data(messages)
+            'data': serialize_message_data(messages),
+            'total': total
         })
 
     except ValueError:

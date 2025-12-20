@@ -74,6 +74,13 @@ def test_login(request):
         user_info = verify_user_credentials(username, password)
 
         if user_info:
+            # 检查用户是否被封禁
+            if not user_info.get('is_active', True):
+                return Response({
+                    'status': 'error',
+                    'message': '您的账户已被封禁，请联系管理员'
+                }, status=403)
+
             # 登录成功，生成token
             import time
             token = f"token_{user_info['uid']}_{int(time.time())}"

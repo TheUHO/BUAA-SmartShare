@@ -93,6 +93,19 @@
               </el-button>
             </div>
           </div>
+
+          <!-- 分页 -->
+          <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
+            <el-pagination
+              v-model:current-page="currentPage"
+              v-model:page-size="pageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              layout="total, sizes, prev, pager, next, jumper"
+              :total="total"
+              @size-change="handleSizeChange"
+              @current-change="handleCurrentChange"
+            />
+          </div>
         </div>
       </div>
     </el-card>
@@ -371,6 +384,8 @@ const arbitrationDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
 const arbitrations = ref([])
 const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(10)
 const currentArbitration = ref(null)
 
 // 筛选条件
@@ -458,6 +473,8 @@ const loadArbitrations = async () => {
     loading.value = true
     const params = {
       admin_uid: 1, // 假设当前管理员ID为1，实际应该从用户信息获取
+      limit: pageSize.value,
+      offset: (currentPage.value - 1) * pageSize.value,
       ...(filters.status && { status: filters.status })
     }
 
@@ -477,8 +494,19 @@ const loadArbitrations = async () => {
   }
 }
 
+const handleSizeChange = (val) => {
+  pageSize.value = val
+  loadArbitrations()
+}
+
+const handleCurrentChange = (val) => {
+  currentPage.value = val
+  loadArbitrations()
+}
+
 const resetFilters = () => {
   filters.status = ''
+  currentPage.value = 1
   loadArbitrations()
 }
 

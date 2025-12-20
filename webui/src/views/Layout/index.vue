@@ -82,6 +82,11 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
+
+            <!-- 管理员视图切换按钮（仅管理员可见） -->
+            <el-button v-if="userStore.role === 'admin'" type="text" @click="toggleAdminView" style="margin-left:8px">
+              {{ adminView ? '切换到用户视图' : '切换到管理员视图' }}
+            </el-button>
           </template>
 
           <template v-else>
@@ -106,70 +111,92 @@
       <!-- 右侧悬浮导航条 -->
       <div class="floating-sidebar">
         <div class="floating-menu">
-          <el-tooltip content="首页" placement="left">
-            <div class="floating-item" @click="$router.push('/home')" :class="{ active: $route.path === '/home' }">
-              <el-icon><House /></el-icon>
-            </div>
-          </el-tooltip>
-
-          <el-tooltip content="物品列表" placement="left">
-            <div class="floating-item" @click="$router.push('/items')" :class="{ active: $route.path === '/items' }">
-              <el-icon><Goods /></el-icon>
-            </div>
-          </el-tooltip>
-
-          <template v-if="userStore.isLoggedIn">
-            <el-popover
-              placement="left"
-              trigger="hover"
-              popper-class="floating-popover"
-              :width="160"
-            >
-              <template #reference>
-                <div class="floating-item" :class="{ active: $route.path.startsWith('/orders') }">
-                  <el-icon><Document /></el-icon>
-                </div>
-              </template>
-              <div class="popover-menu">
-                <div class="popover-item" @click="$router.push('/orders/my-rentals')">
-                  <el-icon><ShoppingCart /></el-icon> <span>我的租赁</span>
-                </div>
-                <div class="popover-item" @click="$router.push('/orders/my-leases')">
-                  <el-icon><TrendCharts /></el-icon> <span>我的出租</span>
-                </div>
-                <div class="popover-item" @click="$router.push('/orders/rental-requests')">
-                  <el-icon><Bell /></el-icon> <span>收到的申请</span>
-                </div>
-              </div>
-            </el-popover>
-
-            <el-tooltip content="消息中心" placement="left">
-              <div class="floating-item" @click="$router.push('/messages')" :class="{ active: $route.path === '/messages' }">
-                <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="floating-badge">
-                  <el-icon><ChatLineRound /></el-icon>
-                </el-badge>
+          <!-- 如果处于管理员视图，显示管理员管理项 -->
+          <template v-if="adminView && userStore.role === 'admin'">
+            <el-tooltip content="首页" placement="left">
+              <div class="floating-item" @click="$router.push('/home')" :class="{ active: $route.path === '/home' }">
+                <el-icon><House /></el-icon>
               </div>
             </el-tooltip>
 
-            <template v-if="userStore.role === 'admin'">
-              <el-tooltip content="发布通知" placement="left">
-                <div class="floating-item" @click="$router.push('/admin/notifications')" :class="{ active: $route.path === '/admin/notifications' }">
-                  <el-icon><Bell /></el-icon>
+            <el-tooltip content="用户管理" placement="left">
+              <div class="floating-item" @click="$router.push('/admin/users')" :class="{ active: $route.path === '/admin/users' }">
+                <el-icon><Management /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip content="物品管理" placement="left">
+              <div class="floating-item" @click="$router.push('/admin/items')" :class="{ active: $route.path === '/admin/items' }">
+                <el-icon><Goods /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip content="发布通知" placement="left">
+              <div class="floating-item" @click="$router.push('/admin/notifications')" :class="{ active: $route.path === '/admin/notifications' }">
+                <el-icon><Bell /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip content="处理仲裁" placement="left">
+              <div class="floating-item" @click="$router.push('/admin/arbitrations')" :class="{ active: $route.path === '/admin/arbitrations' }">
+                <el-icon><Opportunity /></el-icon>
+              </div>
+            </el-tooltip>
+          </template>
+
+          <!-- 普通用户视图（或管理员切换回用户视图） -->
+          <template v-else>
+            <el-tooltip content="首页" placement="left">
+              <div class="floating-item" @click="$router.push('/home')" :class="{ active: $route.path === '/home' }">
+                <el-icon><House /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <el-tooltip content="物品列表" placement="left">
+              <div class="floating-item" @click="$router.push('/items')" :class="{ active: $route.path === '/items' }">
+                <el-icon><Goods /></el-icon>
+              </div>
+            </el-tooltip>
+
+            <template v-if="userStore.isLoggedIn">
+              <el-popover
+                placement="left"
+                trigger="hover"
+                popper-class="floating-popover"
+                :width="160"
+              >
+                <template #reference>
+                  <div class="floating-item" :class="{ active: $route.path.startsWith('/orders') }">
+                    <el-icon><Document /></el-icon>
+                  </div>
+                </template>
+                <div class="popover-menu">
+                  <div class="popover-item" @click="$router.push('/orders/my-rentals')">
+                    <el-icon><ShoppingCart /></el-icon> <span>我的租赁</span>
+                  </div>
+                  <div class="popover-item" @click="$router.push('/orders/my-leases')">
+                    <el-icon><TrendCharts /></el-icon> <span>我的出租</span>
+                  </div>
+                  <div class="popover-item" @click="$router.push('/orders/rental-requests')">
+                    <el-icon><Bell /></el-icon> <span>收到的申请</span>
+                  </div>
+                </div>
+              </el-popover>
+
+              <el-tooltip content="消息中心" placement="left">
+                <div class="floating-item" @click="$router.push('/messages')" :class="{ active: $route.path === '/messages' }">
+                  <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="floating-badge">
+                    <el-icon><ChatLineRound /></el-icon>
+                  </el-badge>
                 </div>
               </el-tooltip>
 
-              <el-tooltip content="处理仲裁" placement="left">
-                <div class="floating-item" @click="$router.push('/admin/arbitrations')" :class="{ active: $route.path === '/admin/arbitrations' }">
-                  <el-icon><Opportunity /></el-icon>
+              <el-tooltip content="个人中心" placement="left">
+                <div class="floating-item" @click="$router.push('/profile')" :class="{ active: $route.path === '/profile' }">
+                  <el-icon><User /></el-icon>
                 </div>
               </el-tooltip>
             </template>
-
-            <el-tooltip content="个人中心" placement="left">
-              <div class="floating-item" @click="$router.push('/profile')" :class="{ active: $route.path === '/profile' }">
-                <el-icon><User /></el-icon>
-              </div>
-            </el-tooltip>
           </template>
 
           <div class="floating-divider"></div>
@@ -199,7 +226,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, ChatLineRound, Plus, User, Document, Goods, House,
-  ArrowDown, SwitchButton, ShoppingCart, TrendCharts, Bell, ArrowUp, Opportunity
+  ArrowDown, SwitchButton, ShoppingCart, TrendCharts, Bell, ArrowUp, Opportunity, Avatar, Management
 } from '@element-plus/icons-vue'
 
 import { useUserStore } from '@/store/user'
@@ -209,6 +236,14 @@ import { messageApi } from '@/api'
 const router = useRouter()
 const userStore = useUserStore()
 const appStore = useAppStore()
+
+// 管理员视图开关
+const adminView = ref(localStorage.getItem('adminView') === 'true')
+const toggleAdminView = () => {
+  adminView.value = !adminView.value
+  localStorage.setItem('adminView', adminView.value ? 'true' : 'false')
+  router.push('/home')
+}
 
 // 响应式数据
 const searchKeyword = ref('')

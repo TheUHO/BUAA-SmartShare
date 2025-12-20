@@ -102,6 +102,46 @@ def list_transactions(limit: int = 20, offset: int = 0, filters: Dict[str, Any] 
         return []
 
 
+def count_transactions(filters: Dict[str, Any] = None) -> int:
+    """获取交易流水总数。"""
+    ensure_transactions_table()
+    try:
+        where_conditions = []
+        params = []
+
+        if filters:
+            if filters.get('uid') is not None:
+                where_conditions.append("uid = %s")
+                params.append(filters['uid'])
+            if filters.get('role'):
+                where_conditions.append("role = %s")
+                params.append(filters['role'])
+            if filters.get('direction'):
+                where_conditions.append("direction = %s")
+                params.append(filters['direction'])
+            if filters.get('category'):
+                where_conditions.append("category = %s")
+                params.append(filters['category'])
+            if filters.get('related_oid'):
+                where_conditions.append("related_oid = %s")
+                params.append(filters['related_oid'])
+            if filters.get('start_date'):
+                where_conditions.append("created_at >= %s")
+                params.append(filters['start_date'])
+            if filters.get('end_date'):
+                where_conditions.append("created_at <= %s")
+                params.append(filters['end_date'])
+
+        where_clause = f"WHERE {' AND '.join(where_conditions)}" if where_conditions else ""
+
+        sql = f"SELECT COUNT(*) as count FROM transactions {where_clause}"
+        result = db_manager.execute_query(sql, params, fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        print(f"获取交易流水总数失败: {e}")
+        return 0
+
+
 def transactions_summary(uid: int = None) -> Dict[str, float]:
     """汇总收入/支出。"""
     ensure_transactions_table()
@@ -289,6 +329,46 @@ def list_credit_logs(limit: int = 20, offset: int = 0, filters: Dict[str, Any] =
     except Exception as e:
         print(f"获取信用记录列表失败: {e}")
         return []
+
+
+def count_credit_logs(filters: Dict[str, Any] = None) -> int:
+    """
+    获取信用记录总数
+    """
+    try:
+        where_conditions = []
+        params = []
+
+        if filters:
+            if filters.get('uid'):
+                where_conditions.append("cl.uid = %s")
+                params.append(filters['uid'])
+            if filters.get('type'):
+                where_conditions.append("cl.type = %s")
+                params.append(filters['type'])
+            if filters.get('related_oid'):
+                where_conditions.append("cl.related_oid = %s")
+                params.append(filters['related_oid'])
+            if filters.get('admin_uid'):
+                where_conditions.append("cl.admin_uid = %s")
+                params.append(filters['admin_uid'])
+            if filters.get('start_date'):
+                where_conditions.append("cl.created_at >= %s")
+                params.append(filters['start_date'])
+            if filters.get('end_date'):
+                where_conditions.append("cl.created_at <= %s")
+                params.append(filters['end_date'])
+
+        where_clause = ""
+        if where_conditions:
+            where_clause = "WHERE " + " AND ".join(where_conditions)
+
+        sql = f"SELECT COUNT(*) as count FROM credit_logs cl {where_clause}"
+        result = db_manager.execute_query(sql, params, fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        print(f"获取信用记录总数失败: {e}")
+        return 0
 
 
 def get_credit_logs_by_user(uid: int, limit: int = 20, offset: int = 0) -> List[Dict[str, Any]]:

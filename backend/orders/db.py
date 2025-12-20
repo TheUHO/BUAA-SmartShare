@@ -162,6 +162,47 @@ def list_orders(limit: int = 20, offset: int = 0, filters: Dict[str, Any] = None
         return []
 
 
+def count_orders(filters: Dict[str, Any] = None) -> int:
+    """
+    获取订单总数
+    """
+    try:
+        where_conditions = []
+        params = []
+
+        if filters:
+            if filters.get('renter_uid'):
+                where_conditions.append("o.renter_uid = %s")
+                params.append(filters['renter_uid'])
+
+            if filters.get('owner_uid'):
+                where_conditions.append("i.owner_uid = %s")
+                params.append(filters['owner_uid'])
+
+            if filters.get('iid'):
+                where_conditions.append("o.iid = %s")
+                params.append(filters['iid'])
+
+            if filters.get('status'):
+                where_conditions.append("o.status = %s")
+                params.append(filters['status'])
+
+        where_clause = ""
+        join_sql = ""
+        if filters and filters.get('owner_uid'):
+            join_sql = "LEFT JOIN items i ON o.iid = i.iid"
+
+        if where_conditions:
+            where_clause = "WHERE " + " AND ".join(where_conditions)
+
+        sql = f"SELECT COUNT(*) as count FROM orders o {join_sql} {where_clause}"
+        result = db_manager.execute_query(sql, tuple(params), fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        print(f"获取订单总数失败: {e}")
+        return 0
+
+
 def update_order(oid: int, updates: Dict[str, Any]) -> bool:
     """
     更新订单信息
@@ -344,5 +385,3 @@ def complete_order(oid: int, actual_return_time: datetime = None,
             updates['final_total_amount'] = total_amount
 
     return update_order(oid, updates)
-
-

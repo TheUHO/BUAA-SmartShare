@@ -261,6 +261,7 @@ def list_arbitrations_view(request):
         role = request.GET.get('role', 'all')
 
         arbitrations = []
+        total = 0
 
         if admin_uid:
             # 获取管理员负责的仲裁
@@ -270,6 +271,7 @@ def list_arbitrations_view(request):
                 limit=limit,
                 offset=offset
             )
+            total = arbitration_db.count_arbitrations(status=status)
         elif user_uid:
             # 获取用户相关的仲裁
             arbitrations = arbitration_db.get_arbitrations_by_user(
@@ -278,17 +280,20 @@ def list_arbitrations_view(request):
                 limit=limit,
                 offset=offset
             )
+            total = arbitration_db.count_user_arbitrations(user_uid=int(user_uid), role=role)
         else:
             # 获取待处理的仲裁
             if status == 'pending':
                 arbitrations = arbitration_db.get_pending_arbitrations(limit=limit)
+                total = arbitration_db.count_arbitrations(status='pending')
             else:
                 arbitrations = []
+                total = 0
 
         return JsonResponse({
             'status': 'success',
             'data': arbitrations,
-            'total': len(arbitrations)
+            'total': total
         })
 
     except ValueError as e:

@@ -61,11 +61,12 @@ def list_orders(request):
             filters['status'] = request.GET.get('status')
 
         orders = db.list_orders(limit=limit, offset=offset, filters=filters)
+        total = db.count_orders(filters=filters)
 
         return JsonResponse({
             'status': 'success',
             'data': orders,
-            'count': len(orders)
+            'total': total
         })
 
     except Exception as e:
@@ -474,10 +475,14 @@ def get_user_orders(request, uid):
 
         orders = db.get_orders_by_user(uid, role=role, limit=limit, offset=offset)
 
+        # 获取总数
+        filter_field = 'renter_uid' if role == 'renter' else 'owner_uid'
+        total = db.count_orders(filters={filter_field: uid})
+
         return JsonResponse({
             'status': 'success',
             'data': orders,
-            'count': len(orders)
+            'total': total
         })
 
     except ValueError:

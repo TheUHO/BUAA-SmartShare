@@ -37,6 +37,14 @@ export const userApi = {
     })
   },
 
+  // 删除用户（管理员功能）
+  deleteUser(uid) {
+    return request({
+      url: `/users/${uid}/delete/`,
+      method: 'delete'
+    })
+  },
+
   // 用户登录
   login(data) {
     return request({

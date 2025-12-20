@@ -41,17 +41,20 @@ graph TD
     E[用户]
 
     %% 处理过程（按业务流程顺序）
-    P1[创建物品<br>（填写标题/租金/押金等）]
-    P2[搜索物品<br>（按分类/校区筛选）]
-    P3[创建订单<br>（选择物品/时间段）]
-    P4[支付结算<br>（平台币支付押金/租金）]
-    P5[提交评价<br>（评分+评论）]
+    P1[创建物品<br>]
+    P2[搜索物品<br>]
+    P3[创建订单<br>]
+    P4[自动支付/押金、租金扣减]
+    P5[物主确认订单]
+    P6[提交评价]
+    P7[申请仲裁（出现争议）]
 
     %% 数据存储
-    D1[users<br>用户表]
-    D2[items<br>物品表]
-    D3[orders<br>订单表]
-    D4[reviews<br>评价表]
+    D1[users 用户表]
+    D2[items 物品表]
+    D3[orders 订单表]
+    D4[reviews 评价表]
+    D5[arbitrations 仲裁表]
 
     %% 数据流闭环
     E -->|1.物品信息| P1
@@ -64,30 +67,41 @@ graph TD
     E -->|6.订单参数（物品/时间）| P3
     D1 -->|7.验证用户身份| P3
     D2 -->|8.验证物品状态| P3
-    P3 -->|9.生成待确认订单| D3
+    P3 -->|9.生成待确认订单（pending）| D3
 
-    E -->|10.支付指令| P4
+    %% 下单后自动发起支付，扣减平台币并标记为已支付但等待物主确认
+    E -->|10.自动支付| P4
     D1 -->|11.扣减平台币| P4
-    P4 -->|12.更新订单状态（pending→confirmed）| D3
+    P4 -->|12.订单等待物主确认| D3
 
-    D3 -->|13.订单完成通知| P5
-    E -->|14.评价内容| P5
-    P5 -->|15.写入评价数据| D4
+    %% 物主审核并确认订单后，订单状态变为 confirmed
+    E -->|订单确认通知| P5
+    P5 -->|13.物主确认订单（confirmed）| D3
+
+    %% 订单完成后用户可提交评价
+    D3 -->|14.订单完成通知| P6
+    E -->|15.评价内容| P6
+    P6 -->|16.写入评价数据| D4
+
+    %% 若订单存在争议，用户/物主可在订单结束后发起仲裁申请
+    D3 -->|17.订单出现争议| P7
+    E -->|18.发起仲裁（原因+证据）| P7
+    P7 -->|19.写入仲裁申请（pending）| D5
 
     %% 样式优化
     classDef external fill:#e6f7ff,stroke:#1890ff,stroke-width:2px;
     classDef process fill:#f0f9ff,stroke:#2f54eb,stroke-width:2px;
     classDef store fill:#fff2e8,stroke:#fa8c16,stroke-width:2px;
     class E external;
-    class P1,P2,P3,P4,P5 process;
-    class D1,D2,D3,D4 store;
+    class P1,P2,P3,P4,P5,P6,P7 process;
+    class D1,D2,D3,D4,D5 store;
 ```
 3. 纠纷仲裁数据流图
 ```mermaid
 graph TD
     %% 外部实体
-    E1[用户（租客/物主）]
-    E2[管理员]
+    E1["用户"]
+    E2["管理员"]
 
     %% 处理过程
     P1[申请仲裁<br>（提交争议原因+证据）]

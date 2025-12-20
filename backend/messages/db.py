@@ -52,6 +52,22 @@ def get_conversation(user1_uid, user2_uid, limit=50, offset=0):
         logger.error(f"获取对话历史失败: {e}")
         return []
 
+def count_conversation(user1_uid, user2_uid):
+    """获取两个用户之间的对话历史总数"""
+    try:
+        db = get_db_manager()
+        sql = """
+        SELECT COUNT(*) as count
+        FROM messages
+        WHERE (sender_uid = %s AND receiver_uid = %s)
+           OR (sender_uid = %s AND receiver_uid = %s)
+        """
+        result = db.execute_query(sql, [user1_uid, user2_uid, user2_uid, user1_uid], fetch_one=True)
+        return result['count'] if result else 0
+    except Exception as e:
+        logger.error(f"获取对话历史总数失败: {e}")
+        return 0
+
 def get_user_conversations(user_uid, limit=20):
     """获取用户的所有对话列表"""
     try:
@@ -187,7 +203,7 @@ def send_item_inquiry(sender_uid, item_owner_uid, item_id, message_content):
         return None
 
 
-def get_recent_messages(user_uid, limit=10):
+def get_recent_messages(user_uid, limit=10, offset=0):
     """
     获取用户最近的消息列表
     """
@@ -207,15 +223,29 @@ def get_recent_messages(user_uid, limit=10):
         LEFT JOIN users u2 ON m.receiver_uid = u2.uid
         WHERE m.sender_uid = %s OR m.receiver_uid = %s
         ORDER BY m.created_at DESC
-        LIMIT %s
+        LIMIT %s OFFSET %s
         """
 
-        messages = db.execute_query(sql, [user_uid, user_uid, user_uid, limit])
+        messages = db.execute_query(sql, [user_uid, user_uid, user_uid, limit, offset])
         return messages or []
 
     except Exception as e:
         logger.error(f"获取最近消息失败: {e}")
         return []
+
+
+def count_recent_messages(user_uid):
+    """
+    获取用户最近的消息总数
+    """
+    try:
+        db = get_db_manager()
+        sql = "SELECT COUNT(*) as total FROM messages WHERE sender_uid = %s OR receiver_uid = %s"
+        res = db.execute_query(sql, [user_uid, user_uid])
+        return res[0]['total'] if res else 0
+    except Exception as e:
+        logger.error(f"统计最近消息失败: {e}")
+        return 0
 
 
 def send_system_notification(title, content, type='system', priority='normal', sender_uid=1):

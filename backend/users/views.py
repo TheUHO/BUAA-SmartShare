@@ -15,12 +15,17 @@ def health(request):
 
 def list_users(request):
 	if request.method != 'GET':
-		return JsonResponse({'error': 'Method not allowed'}, status=405)
+		return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
 	params = request.GET
 	limit = int(params.get('limit', 50))
 	offset = int(params.get('offset', 0))
 	users = user_db.list_users(limit=limit, offset=offset)
-	return JsonResponse({'users': users})
+	total = user_db.count_users()
+	return JsonResponse({
+		'status': 'success',
+		'data': users,
+		'total': total
+	})
 
 
 def retrieve_user(request, uid):
@@ -72,7 +77,7 @@ def update_user_view(request, uid):
 			return JsonResponse({'status': 'error', 'message': 'User not found'}, status=404)
 
 		# 准备更新数据（只允许更新特定字段）
-		allowed_fields = {'username', 'email', 'phone', 'avatar_url', 'coin', 'credit_score', 'student_id'}
+		allowed_fields = {'username', 'email', 'phone', 'avatar_url', 'coin', 'credit_score', 'student_id', 'is_active', 'role'}
 		updates = {}
 		for key, value in payload.items():
 			if key in allowed_fields:

@@ -219,31 +219,15 @@
 
           <!-- 物品状态标签 -->
           <el-tabs v-model="itemsTab" class="items-tabs">
-            <el-tab-pane label="全部" name="all">
-              <span slot="label">
-                全部 <el-badge :value="myItems.length" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="可租赁" name="available">
-              <span slot="label">
-                可租赁 <el-badge :value="availableItems.length" type="success" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="已租出" name="rented">
-              <span slot="label">
-                已租出 <el-badge :value="rentedItems.length" type="warning" class="tab-badge" />
-              </span>
-            </el-tab-pane>
-            <el-tab-pane label="已下架" name="under_maintenance">
-              <span slot="label">
-                已下架 <el-badge :value="underMaintenanceItems.length" type="info" class="tab-badge" />
-              </span>
-            </el-tab-pane>
+            <el-tab-pane label="全部" name="all" />
+            <el-tab-pane label="可租赁" name="available" />
+            <el-tab-pane label="已租出" name="rented" />
+            <el-tab-pane label="已下架" name="under_maintenance" />
           </el-tabs>
 
           <!-- 物品列表 -->
           <div v-loading="loadingItems" class="my-items-list">
-            <div v-for="item in filteredMyItems" :key="item.iid" class="my-item-card">
+            <div v-for="item in myItems" :key="item.iid" class="my-item-card">
               <div class="item-image">
                 <img :src="item.image_urls?.[0] || '/placeholder.jpg'" :alt="item.title" />
                 <el-tag class="status-tag" :type="getStatusType(item.status)">
@@ -292,8 +276,18 @@
               </div>
             </div>
 
+            <div class="pagination-container" v-if="itemsTotal > 0" style="margin-top: 20px; display: flex; justify-content: center;">
+              <el-pagination
+                v-model:current-page="itemsPage"
+                :page-size="itemsPageSize"
+                :total="itemsTotal"
+                layout="prev, pager, next"
+                @current-change="handleItemsPageChange"
+              />
+            </div>
+
             <el-empty
-              v-if="filteredMyItems.length === 0"
+              v-if="myItems.length === 0"
               description="暂无物品"
               :image-size="120"
             >
@@ -332,6 +326,16 @@
                 </el-card>
               </el-col>
             </el-row>
+
+            <div class="pagination-container" v-if="favoritesTotal > 0" style="margin-top: 20px; display: flex; justify-content: center;">
+              <el-pagination
+                v-model:current-page="favoritesPage"
+                :page-size="favoritesPageSize"
+                :total="favoritesTotal"
+                layout="prev, pager, next"
+                @current-change="handleFavoritesPageChange"
+              />
+            </div>
           </div>
         </div>
 
@@ -368,6 +372,16 @@
                   <div v-if="!msg.is_read" class="unread-badge">未读</div>
                 </div>
               </div>
+            </div>
+
+            <div class="pagination-container" v-if="messagesTotal > 0" style="margin-top: 20px; display: flex; justify-content: center;">
+              <el-pagination
+                v-model:current-page="messagesPage"
+                :page-size="messagesPageSize"
+                :total="messagesTotal"
+                layout="prev, pager, next"
+                @current-change="handleMessagesPageChange"
+              />
             </div>
           </div>
         </div>
@@ -440,11 +454,11 @@
                 </div>
               </template>
 
-              <div v-if="filteredTransactions.length === 0" style="text-align: center; padding: 20px;">
+              <div v-if="transactions.length === 0" style="text-align: center; padding: 20px;">
                 <el-empty description="暂无交易记录" />
               </div>
 
-              <el-table :data="paginatedTransactions" v-else v-loading="loadingTransactions">
+              <el-table :data="transactions" v-else v-loading="loadingTransactions">
                 <el-table-column prop="description" label="交易描述" width="200" />
                 <el-table-column prop="type" label="类型" width="80">
                   <template #default="{ row }">
@@ -493,11 +507,11 @@
                 </div>
               </template>
 
-              <div v-if="filteredCreditLogs.length === 0" style="text-align: center; padding: 20px;">
+              <div v-if="creditLogs.length === 0" style="text-align: center; padding: 20px;">
                 <el-empty description="暂无信用记录" />
               </div>
 
-              <el-table :data="paginatedCredit" v-else>
+              <el-table :data="creditLogs" v-else>
                 <el-table-column prop="type" label="类型" width="120">
                   <template #default="{ row }">
                     <el-tag :type="row.type === 'reward' ? 'success' : (row.type === 'penalty' ? 'danger' : 'info')">
@@ -523,7 +537,7 @@
                 <el-pagination
                   background
                   :current-page="creditPage"
-                  @update:current-page="creditPage = $event"
+                  @update:current-page="handleCreditPageChange"
                   :page-size="creditPageSize"
                   :total="creditTotal"
                   layout="prev, pager, next, jumper"
@@ -662,6 +676,9 @@ const avatarUploader = ref(null)
 const itemsTab = ref('all')
 const loadingItems = ref(false)
 const myItems = ref([])
+const itemsPage = ref(1)
+const itemsPageSize = ref(5)
+const itemsTotal = ref(0)
 
 // 加载我的物品数据
 const loadMyItems = async () => {
@@ -669,15 +686,38 @@ const loadMyItems = async () => {
     if (!userStore.userInfo?.uid) return
 
     loadingItems.value = true
-    const response = await itemApi.getItemsByUser(userStore.userInfo.uid)
+    const response = await itemApi.getItemsByUser(userStore.userInfo.uid, {
+      limit: itemsPageSize.value,
+      offset: (itemsPage.value - 1) * itemsPageSize.value,
+      status: itemsTab.value === 'all' ? null : itemsTab.value
+    })
     myItems.value = response.data || []
+    itemsTotal.value = response.total || 0
   } catch (error) {
     console.error('加载我的物品失败:', error)
     ElMessage.error('加载物品数据失败')
     myItems.value = []
+    itemsTotal.value = 0
   } finally {
     loadingItems.value = false
   }
+}
+
+// 监听标签切换
+watch(itemsTab, () => {
+  itemsPage.value = 1
+  loadMyItems()
+})
+
+const handleItemsPageChange = (page) => {
+  itemsPage.value = page
+  loadMyItems()
+}
+
+const handleItemsSizeChange = (size) => {
+  itemsPageSize.value = size
+  itemsPage.value = 1
+  loadMyItems()
 }
 
 // 我的订单相关（仅用于统计数据）
@@ -714,11 +754,27 @@ const loadMyOrders = async () => {
 // 收藏相关
 const favorites = ref([])
 const loadingFavorites = ref(false)
+const favoritesPage = ref(1)
+const favoritesPageSize = ref(8)
+const favoritesTotal = ref(0)
+
+const handleFavoritesPageChange = (page) => {
+  favoritesPage.value = page
+  loadFavorites()
+}
 
 // 消息相关
 const recentMessages = ref([])
 const unreadMessageCount = ref(0)
 const loadingMessages = ref(false)
+const messagesPage = ref(1)
+const messagesPageSize = ref(5)
+const messagesTotal = ref(0)
+
+const handleMessagesPageChange = (page) => {
+  messagesPage.value = page
+  loadRecentMessages()
+}
 
 // 钱包相关
 const walletFilter = ref('all')
@@ -736,24 +792,27 @@ const txPage = ref(1)
 const txPageSize = ref(8)
 const totalTransactions = ref(0)
 
-const paginatedTransactions = computed(() => {
-  const list = (walletFilter.value === 'all' ? transactions.value : transactions.value.filter(t => t.type === walletFilter.value)) || []
-  totalTransactions.value = list.length
-  const start = (txPage.value - 1) * txPageSize.value
-  return list.slice(start, start + txPageSize.value)
+// 监听钱包筛选切换
+watch(walletFilter, () => {
+  txPage.value = 1
+  loadTransactions()
 })
 
-const filteredCreditLogs = computed(() => {
-  if (creditFilter.value === 'all') return creditLogs.value || []
-  return (creditLogs.value || []).filter(c => c.type === creditFilter.value)
+// 监听信用记录筛选切换
+watch(creditFilter, () => {
+  creditPage.value = 1
+  loadCreditLogs()
 })
 
-const paginatedCredit = computed(() => {
-  const list = filteredCreditLogs.value || []
-  creditTotal.value = list.length
-  const start = (creditPage.value - 1) * creditPageSize.value
-  return list.slice(start, start + creditPageSize.value)
-})
+const handleTxPageChange = (page) => {
+  txPage.value = page
+  loadTransactions()
+}
+
+const handleCreditPageChange = (page) => {
+  creditPage.value = page
+  loadCreditLogs()
+}
 
 // 隐私设置（已关闭）
 // const privacySettings = ref({
@@ -767,9 +826,9 @@ const userInfo = computed(() => userStore.userInfo || {})
 
 // 用户统计数据（基于实际加载的数据）
 const userStats = computed(() => ({
-  itemCount: myItems.value.length || 0,
+  itemCount: itemsTotal.value || 0,
   rentCount: myRenterOrders.value.length || 0,
-  favoritesCount: favorites.value.length || 0,
+  favoritesCount: favoritesTotal.value || 0,
   messagesCount: unreadMessageCount.value || 0
 }))
 
@@ -841,21 +900,6 @@ const formatCurrency = (val) => {
   const n = parseFloat(val) || 0
   return n.toFixed(2)
 }
-
-// 交易分页处理
-const handleTxPageChange = (page) => {
-  txPage.value = page
-  // 目前交易使用的是客户端分页（已一次性拉取），如需服务器分页可在此处发起请求
-}
-
-// 切换钱包筛选时重置页码
-watch(walletFilter, () => {
-  txPage.value = 1
-})
-
-watch(creditFilter, () => {
-  creditPage.value = 1
-})
 
 // 订单状态辅助函数
 const getOrderStatusType = (status) => {
@@ -1449,15 +1493,21 @@ const loadFavorites = async () => {
     loadingFavorites.value = true
     // 调用收藏API：GET /items/favorites/
     const uid = userStore.userInfo?.uid
-    const response = await itemApi.getFavorites(uid)
+    const response = await itemApi.getFavorites(uid, {
+      limit: favoritesPageSize.value,
+      offset: (favoritesPage.value - 1) * favoritesPageSize.value
+    })
     if (response && response.status === 'success') {
       favorites.value = response.data || []
+      favoritesTotal.value = response.total || 0
     } else {
       favorites.value = []
+      favoritesTotal.value = 0
     }
   } catch (error) {
     console.error('加载收藏失败:', error)
     favorites.value = []
+    favoritesTotal.value = 0
   } finally {
     loadingFavorites.value = false
   }
@@ -1504,18 +1554,24 @@ const loadRecentMessages = async () => {
     loadingMessages.value = true
     // 调用消息API：GET /messages/recent/?uid=
     const uid = userStore.userInfo?.uid
-    const response = await userApi.getRecentMessages?.(uid) || { status: 'success', data: [] }
+    const response = await userApi.getRecentMessages?.(uid, {
+      limit: messagesPageSize.value,
+      offset: (messagesPage.value - 1) * messagesPageSize.value
+    }) || { status: 'success', data: [], total: 0 }
     if (response && response.status === 'success') {
       recentMessages.value = response.data || []
+      messagesTotal.value = response.total || 0
       // 只计算用户收到的未读消息，不包括自己发送的消息
       unreadMessageCount.value = recentMessages.value.filter(m => !m.is_read && m.receiver_uid === uid).length
     } else {
       recentMessages.value = []
+      messagesTotal.value = 0
       unreadMessageCount.value = 0
     }
   } catch (error) {
     console.error('加载消息失败:', error)
     recentMessages.value = []
+    messagesTotal.value = 0
     unreadMessageCount.value = 0
   } finally {
     loadingMessages.value = false
@@ -1577,34 +1633,28 @@ const loadTransactions = async () => {
     loadingTransactions.value = true
     // 调用后端 orders -> transactions 接口
     const uid = userStore.userInfo?.uid
-    const response = await userApi.getTransactionsFromOrders(uid, { limit: 200, offset: 0 })
+    const response = await userApi.getTransactionsFromOrders(uid, {
+      limit: txPageSize.value,
+      offset: (txPage.value - 1) * txPageSize.value,
+      type: walletFilter.value === 'all' ? null : walletFilter.value
+    })
     if (response && response.status === 'success') {
       transactions.value = response.data || []
+      totalTransactions.value = response.total || 0
+
+      // 更新本月统计数据
+      if (response.summary) {
+        monthlyIncome.value = parseFloat(response.summary.total_income || 0)
+        monthlyExpense.value = parseFloat(response.summary.total_expense || 0)
+      }
     } else {
       transactions.value = []
+      totalTransactions.value = 0
     }
-
-    // 计算本月收入和支出
-    const now = new Date()
-    const currentMonth = now.getMonth()
-    const currentYear = now.getFullYear()
-
-    monthlyIncome.value = transactions.value
-      .filter(t => {
-        const d = new Date(t.created_at)
-        return t.type === 'income' && d.getMonth() === currentMonth && d.getFullYear() === currentYear
-      })
-      .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0)
-
-    monthlyExpense.value = transactions.value
-      .filter(t => {
-        const d = new Date(t.created_at)
-        return t.type === 'expense' && d.getMonth() === currentMonth && d.getFullYear() === currentYear
-      })
-      .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0)
   } catch (error) {
     console.error('加载交易记录失败:', error)
     transactions.value = []
+    totalTransactions.value = 0
     monthlyIncome.value = 0
     monthlyExpense.value = 0
   } finally {
@@ -1617,10 +1667,14 @@ const loadCreditLogs = async () => {
     const uid = userStore.userInfo?.uid
     if (!uid) return
 
-    const res = await userApi.getCreditLogs(uid, { limit: 200, offset: 0 })
+    const res = await userApi.getCreditLogs(uid, {
+      limit: creditPageSize.value,
+      offset: (creditPage.value - 1) * creditPageSize.value,
+      type: creditFilter.value === 'all' ? null : creditFilter.value
+    })
     if (res && res.status === 'success') {
       creditLogs.value = res.data || []
-      creditTotal.value = res.count || (creditLogs.value.length)
+      creditTotal.value = res.total || 0
     } else {
       creditLogs.value = []
       creditTotal.value = 0
